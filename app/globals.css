@@ -1794,21 +1794,28 @@ button.metric-card:hover {
 }
 
 .dashboard-role-result-group {
+  --group-solid: #1670d2;
+  --group-solid-dark: #0d58ab;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border: 1px solid color-mix(in srgb, var(--group-solid) 34%, var(--border));
   border-radius: 12px;
-  background: color-mix(in srgb, var(--panel) 70%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .62);
+  background: var(--panel);
+  box-shadow: 0 9px 18px -22px color-mix(in srgb, var(--group-solid) 80%, transparent), inset 0 1px 0 rgba(255, 255, 255, .62);
 }
+
+.dashboard-role-result-group-1 { --group-solid: #0b7a73; --group-solid-dark: #075e59; }
+.dashboard-role-result-group-2 { --group-solid: #5a62b5; --group-solid-dark: #424a95; }
+.dashboard-role-result-group-3 { --group-solid: #8a579c; --group-solid-dark: #6b417b; }
 
 .dashboard-role-result-group > header {
   display: flex;
-  min-height: 45px;
+  min-height: 48px;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  background: color-mix(in srgb, var(--blue-soft) 34%, var(--panel));
+  border-bottom: 0;
+  background: var(--group-solid);
+  color: white;
 }
 
 .dashboard-role-result-icon {
@@ -1817,8 +1824,9 @@ button.metric-card:hover {
   height: 25px;
   place-items: center;
   border-radius: 7px;
-  background: var(--blue-soft);
-  color: var(--blue);
+  border: 1px solid rgba(255, 255, 255, .36);
+  background: rgba(255, 255, 255, .16);
+  color: white;
 }
 
 .dashboard-role-result-group > header > span:nth-child(2) {
@@ -1827,11 +1835,11 @@ button.metric-card:hover {
   gap: 1px;
 }
 
-.dashboard-role-result-group > header strong { color: var(--text); font-size: 13px; font-weight: 660; }
-.dashboard-role-result-group > header small { color: var(--muted); font-size: 10px; }
-.dashboard-role-result-group > header em { margin-left: auto; color: var(--blue); font-size: 12px; font-style: normal; font-weight: 680; }
-.dashboard-role-result-group > header button { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 6px; background: transparent; color: var(--muted); }
-.dashboard-role-result-group > header button:hover { background: var(--panel); color: var(--text); }
+.dashboard-role-result-group > header strong { color: white; font-size: 14px; font-weight: 700; letter-spacing: -.08px; }
+.dashboard-role-result-group > header small { color: rgba(255, 255, 255, .76); font-size: 10px; }
+.dashboard-role-result-group > header em { display: inline-flex; min-width: 44px; height: 25px; align-items: center; justify-content: center; margin-left: auto; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .34); border-radius: 13px; background: rgba(255, 255, 255, .13); color: white; font-size: 12px; font-style: normal; font-weight: 700; }
+.dashboard-role-result-group > header button { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 6px; background: transparent; color: rgba(255, 255, 255, .78); }
+.dashboard-role-result-group > header button:hover { background: rgba(0, 0, 0, .13); color: white; }
 .dashboard-role-result-group .active-talent-columns { min-height: 22px; padding: 0 8px; }
 .dashboard-role-result-group .active-talent-row:last-child { border-bottom: 0; }
 .dashboard-role-empty { display: flex; min-height: 52px; align-items: center; gap: 7px; padding: 0 12px; color: var(--muted); font-size: 11px; }
