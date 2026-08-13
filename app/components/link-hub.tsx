@@ -848,12 +848,29 @@ export function DashboardPage() {
       return recentActiveTalents
         .filter((item) => {
           if (item.activeMinutes > 7 * 24 * 60) return false;
-          const roleMatches = !roleTypes.length || roleTypes.some((roleType) => dashboardRoleTypeOptions.find((option) => option.value === roleType)?.matches(item.talent));
-          return roleMatches;
+          return true;
         })
         .sort((a, b) => template === "activity" ? a.activeMinutes - b.activeMinutes : b.talent.score - a.talent.score);
     },
-    [roleTypes, template],
+    [template],
+  );
+
+  const filteredRecentTalents = useMemo(
+    () => roleTypes.length
+      ? sortedRecentTalents.filter((item) => roleTypes.some((roleType) => dashboardRoleTypeOptions.find((option) => option.value === roleType)?.matches(item.talent)))
+      : sortedRecentTalents,
+    [roleTypes, sortedRecentTalents],
+  );
+
+  const groupedRoleResults = useMemo(
+    () => roleTypes.map((roleType) => {
+      const option = dashboardRoleTypeOptions.find((item) => item.value === roleType)!;
+      return {
+        option,
+        items: sortedRecentTalents.filter((item) => option.matches(item.talent)),
+      };
+    }),
+    [roleTypes, sortedRecentTalents],
   );
 
   const activeFilterCount = roleTypes.length;
@@ -884,46 +901,68 @@ export function DashboardPage() {
     }
   };
 
-  const renderActiveTalentGroup = () => (
+  const renderActiveTalentRows = (items: typeof recentActiveTalents, groupRoleType?: DashboardRoleType) => (
     <div className="active-talent-group">
-      {sortedRecentTalents.map((item, index) => (
-        <button
-          className="active-talent-row"
-          key={item.talent.id}
-          onClick={() => router.push(`/talent/${item.talent.id}`)}
-        >
-          <span className="active-talent-rank">{String(index + 1).padStart(2, "0")}</span>
-          <span className="active-talent-person">
-            <Avatar talent={item.talent} size="md" online={item.activeMinutes < 60} />
-            <span>
-              <span><strong>{item.talent.name}</strong><em>{item.talent.age} 岁</em></span>
-              <small>{item.talent.company} · {item.talent.role} · {item.talent.city}</small>
+      {items.map((item, index) => {
+        const otherMatches = groupRoleType
+          ? roleTypes
+            .filter((roleType) => roleType !== groupRoleType && dashboardRoleTypeOptions.find((option) => option.value === roleType)?.matches(item.talent))
+            .map((roleType) => dashboardRoleTypeOptions.find((option) => option.value === roleType)?.label)
+            .filter((label): label is string => Boolean(label))
+          : [];
+
+        return (
+          <button
+            className="active-talent-row"
+            key={item.talent.id}
+            onClick={() => router.push(`/talent/${item.talent.id}`)}
+          >
+            <span className="active-talent-rank">{String(index + 1).padStart(2, "0")}</span>
+            <span className="active-talent-person">
+              <Avatar talent={item.talent} size="md" online={item.activeMinutes < 60} />
+              <span>
+                <span><strong>{item.talent.name}</strong><em>{item.talent.age} 岁</em></span>
+                <small>{item.talent.company} · {item.talent.role} · {item.talent.city}</small>
+                {otherMatches.length > 0 && <b className="active-talent-other-matches">同时匹配：{otherMatches.join("、")}</b>}
+              </span>
             </span>
-          </span>
-          <span className="active-talent-experience">
-            <small>工作经历</small>
-            <strong>{item.talent.experience}</strong>
-          </span>
-          <span className="active-talent-school">
-            <small>毕业院校</small>
-            <strong>{item.talent.school}</strong>
-          </span>
-          <span className="active-talent-signal">
-            <small>最新动态</small>
-            <strong>{item.latestSignal}</strong>
-          </span>
-          <span className="active-talent-score">
-            <strong>{item.talent.score}</strong>
-            <small>活跃指数</small>
-          </span>
-          <span className="active-talent-time">
-            <i />
-            <strong>{item.active}活跃</strong>
-            <small>近 7 天内</small>
-          </span>
-          <ChevronRight className="active-talent-open" size={16} />
-        </button>
-      ))}
+            <span className="active-talent-experience">
+              <small>工作经历</small>
+              <strong>{item.talent.experience}</strong>
+            </span>
+            <span className="active-talent-school">
+              <small>毕业院校</small>
+              <strong>{item.talent.school}</strong>
+            </span>
+            <span className="active-talent-signal">
+              <small>最新动态</small>
+              <strong>{item.latestSignal}</strong>
+            </span>
+            <span className="active-talent-score">
+              <strong>{item.talent.score}</strong>
+              <small>活跃指数</small>
+            </span>
+            <span className="active-talent-time">
+              <i />
+              <strong>{item.active}活跃</strong>
+              <small>近 7 天内</small>
+            </span>
+            <ChevronRight className="active-talent-open" size={16} />
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderActiveTalentColumns = () => (
+    <div className="active-talent-columns" aria-hidden="true">
+      <span className="active-column-person">人才</span>
+      <span className="active-column-experience">工作经历</span>
+      <span className="active-column-school">毕业院校</span>
+      <span className="active-column-signal">最新动态</span>
+      <span className="active-column-score">活跃</span>
+      <span className="active-column-time">最近活跃</span>
+      <span />
     </div>
   );
 
@@ -991,7 +1030,7 @@ export function DashboardPage() {
           <span className="today-active-icon"><Zap size={17} /></span>
           <span className="today-active-copy">
             <small>{activeFilterLabel}</small>
-            <strong>{sortedRecentTalents.length}</strong>
+            <strong>{filteredRecentTalents.length}</strong>
           </span>
           <span className="today-active-change"><Signal size={13} />新信号</span>
           <span className="today-active-detail">近 7 天内，{template === "activity" ? "按最近活跃排序" : "按岗位匹配排序"}</span>
@@ -1000,7 +1039,7 @@ export function DashboardPage() {
       </div>
 
       <section className="recommend-section active-focus-section active-talent-stage" id="recent-talents">
-        <SectionHeader title="最近活跃人才" meta={`近 7 天 · ${template === "activity" ? "按活跃时间排序" : "按岗位匹配排序"} · 可上下滑动`}>
+        <SectionHeader title={roleTypes.length ? "岗位类型匹配结果" : "最近活跃人才"} meta={roleTypes.length ? `近 7 天 · 已按 ${roleTypes.length} 个岗位类型分组` : `近 7 天 · ${template === "activity" ? "按活跃时间排序" : "按岗位匹配排序"} · 可上下滑动`}>
           <div className="section-actions">
             <span className="live-pill"><i />持续更新</span>
             <button
@@ -1011,24 +1050,41 @@ export function DashboardPage() {
             </button>
           </div>
         </SectionHeader>
-        <div className="active-talent-columns" aria-hidden="true">
-          <span className="active-column-person">人才</span>
-          <span className="active-column-experience">工作经历</span>
-          <span className="active-column-school">毕业院校</span>
-          <span className="active-column-signal">最新动态</span>
-          <span className="active-column-score">活跃</span>
-          <span className="active-column-time">最近活跃</span>
-          <span />
-        </div>
+        {roleTypes.length === 0 && renderActiveTalentColumns()}
+        {roleTypes.length > 0 && (
+          <div className="dashboard-selected-role-types" aria-label="已选岗位类型">
+            <span>已选岗位类型</span>
+            <div>
+              {groupedRoleResults.map(({ option, items }) => (
+                <button key={option.value} type="button" onClick={() => toggleRoleType(option.value)} aria-label={`移除 ${option.label} 筛选`}>
+                  <Tag size={12} />{option.label}<em>{items.length}</em><X size={12} />
+                </button>
+              ))}
+            </div>
+            <button className="dashboard-clear-roles" type="button" onClick={() => setRoleTypes([])}>清除全部</button>
+          </div>
+        )}
         <div
-          className="active-talent-viewport"
+          className={`active-talent-viewport ${roleTypes.length ? "active-talent-grouped-viewport" : ""}`}
           role="region"
-          aria-label="最近活跃人才，可上下滚动查看更多"
+          aria-label={roleTypes.length ? "按岗位类型分组的人才匹配结果" : "最近活跃人才，可上下滚动查看更多"}
           tabIndex={0}
         >
           <div className="active-talent-track">
-            {sortedRecentTalents.length > 0 ? renderActiveTalentGroup() : (
-              <div className="dashboard-empty-state"><Filter size={18} /><strong>当前条件下没有待处理的人才</strong><button type="button" onClick={() => setRoleTypes([])}>清除筛选</button></div>
+            {roleTypes.length === 0 ? renderActiveTalentRows(sortedRecentTalents) : (
+              <div className="dashboard-grouped-results">
+                {groupedRoleResults.map(({ option, items }) => (
+                  <section className={`dashboard-role-result-group ${items.length === 0 ? "is-empty" : ""}`} key={option.value} aria-labelledby={`role-result-${option.value}`}>
+                    <header>
+                      <span className="dashboard-role-result-icon"><Tag size={14} /></span>
+                      <span><strong id={`role-result-${option.value}`}>{option.label}</strong><small>岗位类型匹配</small></span>
+                      <em>{items.length} 人</em>
+                      <button type="button" onClick={() => toggleRoleType(option.value)} aria-label={`移除 ${option.label} 筛选`}><X size={14} /></button>
+                    </header>
+                    {items.length > 0 ? <>{renderActiveTalentColumns()}{renderActiveTalentRows(items, option.value)}</> : <div className="dashboard-role-empty"><Filter size={15} />近 7 天暂无匹配人才</div>}
+                  </section>
+                ))}
+              </div>
             )}
           </div>
         </div>
