@@ -784,6 +784,7 @@ export function DashboardPage() {
   const [assistantInput, setAssistantInput] = useState("");
   const [resumeName, setResumeName] = useState("");
   const [assistantResult, setAssistantResult] = useState("");
+  const [assistantStatus, setAssistantStatus] = useState<"idle" | "loading" | "error">("idle");
 
   useEffect(() => {
     const closeAssistant = (event: KeyboardEvent) => {
@@ -814,6 +815,28 @@ export function DashboardPage() {
     ? `岗位类型 · ${roleTypes.map((type) => dashboardRoleTypeOptions.find((option) => option.value === type)?.label).join("、")}`
     : "全部活跃人才";
   const toggleRoleType = (roleType: DashboardRoleType) => setRoleTypes((current) => current.includes(roleType) ? current.filter((item) => item !== roleType) : [...current, roleType]);
+
+  const askAssistant = async () => {
+    setAssistantStatus("loading");
+    setAssistantResult("");
+
+    try {
+      const response = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ instruction: assistantInput, resumeName }),
+      });
+      const payload = await response.json() as { content?: string; error?: string };
+      if (!response.ok || !payload.content) {
+        throw new Error(payload.error || "AI 暂时无法处理请求，请稍后重试。");
+      }
+      setAssistantResult(payload.content);
+      setAssistantStatus("idle");
+    } catch (error) {
+      setAssistantResult(error instanceof Error ? error.message : "AI 暂时无法处理请求，请稍后重试。");
+      setAssistantStatus("error");
+    }
+  };
 
   const renderActiveTalentGroup = () => (
     <div className="active-talent-group">
@@ -970,15 +993,16 @@ export function DashboardPage() {
           <button className="dashboard-assistant-backdrop" type="button" aria-label="关闭冒号 AI 助手" onClick={() => setAssistantOpen(false)} />
           <section className="dashboard-assistant-panel">
             <div className="dashboard-assistant-head">
-              <div><span>：</span><strong>冒号 AI 助手</strong><small>输入需求或上传简历，统一生成标签与岗位匹配建议。</small></div>
+              <div><span>：</span><strong>冒号 AI 助手</strong><small>由 DeepSeek 分析需求或简历文本，生成标签与岗位匹配建议。</small></div>
               <button className="icon-button" type="button" onClick={() => setAssistantOpen(false)} aria-label="关闭冒号 AI 助手"><X size={17} /></button>
             </div>
             <textarea value={assistantInput} onChange={(event) => setAssistantInput(event.target.value)} placeholder="例如：找近 7 天活跃、适合 AI 产品总监的人才；或粘贴候选人简历内容…" />
             <div className="dashboard-assistant-actions">
-              <label className="dashboard-resume-upload"><FileText size={15} />{resumeName || "上传简历"}<input type="file" accept=".pdf,.doc,.docx" onChange={(event) => setResumeName(event.target.files?.[0]?.name ?? "")} /></label>
-              <button className="primary-button" type="button" onClick={() => setAssistantResult(resumeName ? `已读取「${resumeName}」，可继续确认标签与匹配岗位。` : "已记录你的指令，可继续确认标签与匹配岗位。")}><Sparkles size={15} />交给 AI</button>
+              <label className="dashboard-resume-upload"><FileText size={15} />{resumeName || "选择简历"}<input type="file" accept=".pdf,.doc,.docx" onChange={(event) => setResumeName(event.target.files?.[0]?.name ?? "")} /></label>
+              <button className="primary-button" type="button" disabled={assistantStatus === "loading"} onClick={askAssistant}>{assistantStatus === "loading" ? <LoaderCircle className="spin" size={15} /> : <Sparkles size={15} />}{assistantStatus === "loading" ? "分析中" : "交给 AI"}</button>
             </div>
-            {assistantResult && <p className="dashboard-assistant-result"><Check size={14} />{assistantResult}</p>}
+            {resumeName && <p className="dashboard-assistant-note">已选择「{resumeName}」。当前请将需分析的简历文字粘贴到输入框。</p>}
+            {assistantResult && <p className={`dashboard-assistant-result ${assistantStatus === "error" ? "is-error" : ""}`}><Check size={14} />{assistantResult}</p>}
           </section>
         </div>
       )}

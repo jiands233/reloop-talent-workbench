@@ -889,6 +889,10 @@ kbd {
 .dashboard-resume-upload { display: inline-flex; height: 34px; align-items: center; gap: 6px; max-width: 290px; overflow: hidden; padding: 0 9px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255, 255, 255, .72); color: var(--text-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .dashboard-resume-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .dashboard-assistant-result { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--blue); font-size: 12px; }
+.dashboard-assistant-result.is-error { color: #b42318; }
+.dashboard-assistant-note { margin: 10px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.spin { animation: assistant-spin .8s linear infinite; }
+@keyframes assistant-spin { to { transform: rotate(360deg); } }
 
 .metric-grid {
   display: grid;
