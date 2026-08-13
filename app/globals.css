@@ -576,6 +576,25 @@ kbd {
   color: var(--text);
 }
 
+.focus-detail-button {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 580;
+  white-space: nowrap;
+}
+
+.focus-detail-button:hover { background: color-mix(in srgb, var(--orange) 8%, var(--panel)); color: var(--orange); }
+.focus-detail-button.is-followed { border-color: color-mix(in srgb, var(--orange) 32%, var(--border)); background: color-mix(in srgb, var(--orange) 10%, var(--panel)); color: var(--orange); }
+
 .contacted-button {
   border: 1px solid rgba(32, 163, 115, .22);
   background: rgba(32, 163, 115, .09);

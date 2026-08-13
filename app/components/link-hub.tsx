@@ -65,6 +65,48 @@ import {
 } from "react";
 import { DirectGlassSegment } from "./direct-glass-segment";
 
+const FOLLOWED_TALENT_STORAGE_KEY = "reloop-followed-talent-ids";
+const FOLLOWED_TALENT_EVENT = "reloop-followed-talents-changed";
+const defaultFollowedTalentIds = ["zhang-wei", "lin-xia", "chen-mo", "wang-chen"];
+
+function readFollowedTalentIds(): string[] {
+  if (typeof window === "undefined") return defaultFollowedTalentIds;
+  try {
+    const value = JSON.parse(window.localStorage.getItem(FOLLOWED_TALENT_STORAGE_KEY) ?? "null");
+    return Array.isArray(value) && value.every((id) => typeof id === "string") ? value : defaultFollowedTalentIds;
+  } catch {
+    return defaultFollowedTalentIds;
+  }
+}
+
+function useFollowedTalentIds() {
+  const [followedIds, setFollowedIds] = useState<string[]>(readFollowedTalentIds);
+
+  useEffect(() => {
+    const refresh = () => setFollowedIds(readFollowedTalentIds());
+    window.addEventListener(FOLLOWED_TALENT_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(FOLLOWED_TALENT_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+
+  const updateFollowedIds = (next: string[]) => {
+    window.localStorage.setItem(FOLLOWED_TALENT_STORAGE_KEY, JSON.stringify(next));
+    setFollowedIds(next);
+    window.dispatchEvent(new Event(FOLLOWED_TALENT_EVENT));
+  };
+
+  const toggleFollowedTalent = (talentId: string) => {
+    updateFollowedIds(followedIds.includes(talentId)
+      ? followedIds.filter((id) => id !== talentId)
+      : [...followedIds, talentId]);
+  };
+
+  return { followedIds, updateFollowedIds, toggleFollowedTalent };
+}
+
 type Icon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 
 export type Talent = {
@@ -305,7 +347,8 @@ export const talents: Talent[] = [
   },
 ];
 
-const navSections: { label?: string; items: { label: string; href: string; icon: Icon; badge?: string }[] }[] = [
+function getNavSections(followedCount: number): { label?: string; items: { label: string; href: string; icon: Icon; badge?: string }[] }[] {
+  return [
   {
     items: [
       { label: "总览", href: "/", icon: Grid2X2 },
@@ -316,11 +359,12 @@ const navSections: { label?: string; items: { label: string; href: string; icon:
   {
     label: "工作空间",
     items: [
-      { label: "特别关注人选", href: "/projects", icon: Star, badge: "4" },
+      { label: "特别关注人选", href: "/projects", icon: Star, badge: String(followedCount) },
       { label: "数据连接", href: "/sources", icon: Database },
     ],
   },
-];
+  ];
+}
 
 function Logo() {
   return (
@@ -375,6 +419,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [toast, setToast] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { followedIds } = useFollowedTalentIds();
+  const navSections = getNavSections(followedIds.length);
 
   useEffect(() => {
     setSidebarCollapsed(window.localStorage.getItem("reloop-sidebar-collapsed") === "true");
@@ -1710,20 +1756,36 @@ export function ProjectsPage() {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"全部" | "有新动态" | "待跟进">("全部");
-  const [followedIds, setFollowedIds] = useState(focusedTalents.map((item) => item.talent.id));
+  const { followedIds, toggleFollowedTalent } = useFollowedTalentIds();
   const [acknowledgedIds, setAcknowledgedIds] = useState<string[]>([]);
+
+  const followedTalentItems = useMemo(() => followedIds
+    .map((id) => focusedTalents.find((item) => item.talent.id === id) ?? (() => {
+      const talent = talents.find((item) => item.id === id);
+      return talent ? {
+        talent,
+        status: "待跟进" as const,
+        followedAt: "刚刚关注",
+        latestTime: talent.updated,
+        latestSignal: "等待同步最新动态",
+        reason: "已加入特别关注，待补充关注原因。",
+        matchedRole: talent.matchRole,
+        matchScore: Math.max(80, talent.score - 4),
+        nextAction: "补充关注原因并安排下一步跟进",
+      } : null;
+    })())
+    .filter((item): item is FocusedTalentRecord => item !== null), [followedIds]);
 
   const visibleTalents = useMemo(() => {
     const normalized = search.trim().toLowerCase();
-    return focusedTalents.filter((item) => {
+    return followedTalentItems.filter((item) => {
       const matchesSearch = [item.talent.name, item.talent.company, item.talent.role, item.matchedRole]
         .join(" ")
         .toLowerCase()
         .includes(normalized);
-      return followedIds.includes(item.talent.id) && matchesSearch && (view === "全部" || item.status === view);
+      return matchesSearch && (view === "全部" || item.status === view);
     });
-  }, [followedIds, search, view]);
-  const followedTalentItems = focusedTalents.filter((item) => followedIds.includes(item.talent.id));
+  }, [followedTalentItems, search, view]);
 
   const focusedTalentKpis: WorkspaceKpi[] = [
     { label: "特别关注人选", value: String(followedIds.length), detail: "你的重点人才", icon: Star, tone: "blue" },
@@ -1772,7 +1834,7 @@ export function ProjectsPage() {
                     <button
                       className="focus-star-button"
                       aria-label={`取消关注 ${item.talent.name}`}
-                      onClick={() => setFollowedIds((current) => current.filter((id) => id !== item.talent.id))}
+                      onClick={() => toggleFollowedTalent(item.talent.id)}
                     >
                       <Star size={15} fill="currentColor" />
                     </button>
@@ -1980,6 +2042,8 @@ export function TalentDetailPage() {
   const [note, setNote] = useState("");
   const [savedNotes, setSavedNotes] = useState(["7月26日：对 AI 原生工作流和 0-1 产品机会感兴趣。"]);
   const [savedFolder, setSavedFolder] = useState(false);
+  const { followedIds, toggleFollowedTalent } = useFollowedTalentIds();
+  const isFollowed = followedIds.includes(talent.id);
 
   const saveNote = () => {
     if (!note.trim()) return;
@@ -2001,6 +2065,14 @@ export function TalentDetailPage() {
         </div>
         <div className="detail-actions">
           <button className="secondary-button" onClick={() => router.push("/talent")}><ChevronRight className="rotate-180" size={14} />返回人才库</button>
+          <button
+            className={isFollowed ? "focus-detail-button is-followed" : "focus-detail-button"}
+            type="button"
+            onClick={() => toggleFollowedTalent(talent.id)}
+            aria-pressed={isFollowed}
+          >
+            <Star size={14} fill={isFollowed ? "currentColor" : "none"} />{isFollowed ? "已特别关注" : "特别关注"}
+          </button>
           <button className={savedFolder ? "contacted-button" : "primary-button"} onClick={() => setSavedFolder(true)}>{savedFolder ? <Check size={14} /> : <FolderPlus size={14} />}{savedFolder ? "已加入文件夹" : "加入文件夹"}</button>
         </div>
       </section>
@@ -2086,7 +2158,7 @@ export function TalentDetailPage() {
           </div>
           <div className="folder-history-card">
             <FolderOpen size={15} />
-            <span><strong>收藏与文件夹状态</strong><small>{savedFolder ? "已加入「优先跟进」文件夹 · 刚刚" : "历史收藏 2 次 · 当前未加入文件夹"}</small></span>
+            <span><strong>收藏与文件夹状态</strong><small>{isFollowed ? "已加入特别关注 · 持续接收动态" : savedFolder ? "已加入「优先跟进」文件夹 · 刚刚" : "当前未特别关注，也未加入文件夹"}</small></span>
           </div>
           <div className="portrait-section radar-section">
             <h3>能力雷达</h3>
