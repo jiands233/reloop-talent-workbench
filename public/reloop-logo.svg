@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="RE:LOOP">
+  <circle cx="64" cy="64" r="60" fill="#0D6B5F"/>
+  <path fill="#fff" d="M34 27h29c23 0 37 14 37 35 0 13-6 23-16 29l21 28H84L58 85c-2-3 0-7 4-7h8c10 0 15-6 15-16s-6-18-19-18H51v68H34V27Z"/>
+  <path fill="#0D6B5F" d="M55 55h13c10 0 15 6 15 14s-5 14-15 14H55V55Z"/>
+  <circle cx="68" cy="63" r="4.5" fill="#fff"/>
+  <circle cx="68" cy="75" r="4.5" fill="#fff"/>
+</svg>
