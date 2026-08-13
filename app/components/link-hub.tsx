@@ -1073,8 +1073,8 @@ export function DashboardPage() {
           <div className="active-talent-track">
             {roleTypes.length === 0 ? renderActiveTalentRows(sortedRecentTalents) : (
               <div className="dashboard-grouped-results">
-                {groupedRoleResults.map(({ option, items }) => (
-                  <section className={`dashboard-role-result-group ${items.length === 0 ? "is-empty" : ""}`} key={option.value} aria-labelledby={`role-result-${option.value}`}>
+                {groupedRoleResults.map(({ option, items }, index) => (
+                  <section className={`dashboard-role-result-group dashboard-role-result-group-${index % 4} ${items.length === 0 ? "is-empty" : ""}`} key={option.value} aria-labelledby={`role-result-${option.value}`}>
                     <header>
                       <span className="dashboard-role-result-icon"><Tag size={14} /></span>
                       <span><strong id={`role-result-${option.value}`}>{option.label}</strong><small>岗位类型匹配</small></span>
