@@ -804,6 +804,12 @@ type DashboardRoleType =
   | "autonomous-driving"
   | "design-experience";
 
+type JDAnalysis = {
+  jobTitle: string;
+  summary: string;
+  roleTypes: DashboardRoleType[];
+};
+
 const dashboardRoleTypeOptions: { value: DashboardRoleType; label: string; matches: (talent: Talent) => boolean }[] = [
   { value: "product-strategy", label: "产品策略", matches: (talent) => /产品负责人|产品总监|产品战略/.test(`${talent.role} ${talent.matchRole}`) },
   { value: "product-operations", label: "产品运营", matches: (talent) => /产品经理|产品运营/.test(`${talent.role} ${talent.matchRole}`) },
@@ -831,11 +837,17 @@ export function DashboardPage() {
   const [resumeName, setResumeName] = useState("");
   const [assistantResult, setAssistantResult] = useState("");
   const [assistantStatus, setAssistantStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [jdAssistantOpen, setJdAssistantOpen] = useState(false);
+  const [jdInput, setJdInput] = useState("");
+  const [jdAnalysis, setJdAnalysis] = useState<JDAnalysis | null>(null);
+  const [jdStatus, setJdStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [jdError, setJdError] = useState("");
 
   useEffect(() => {
     const closeAssistant = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setAssistantOpen(false);
+        setJdAssistantOpen(false);
         setFilterMenuOpen(false);
       }
     };
@@ -899,6 +911,47 @@ export function DashboardPage() {
       setAssistantResult(error instanceof Error ? error.message : "AI 暂时无法处理请求，请稍后重试。");
       setAssistantStatus("error");
     }
+  };
+
+  const analyzeJD = async () => {
+    const jd = jdInput.trim();
+    if (!jd) {
+      setJdError("请先粘贴 JD 文本。");
+      setJdStatus("error");
+      return;
+    }
+
+    setJdStatus("loading");
+    setJdError("");
+    setJdAnalysis(null);
+
+    try {
+      const response = await fetch("/api/ai/jd", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jd }),
+      });
+      const payload = await response.json() as Partial<JDAnalysis> & { error?: string };
+      if (!response.ok || !payload.jobTitle || !payload.summary || !Array.isArray(payload.roleTypes)) {
+        throw new Error(payload.error || "AI 暂时无法解析该 JD，请稍后重试。");
+      }
+      setJdAnalysis({
+        jobTitle: payload.jobTitle,
+        summary: payload.summary,
+        roleTypes: payload.roleTypes.filter((roleType): roleType is DashboardRoleType => dashboardRoleTypeOptions.some((option) => option.value === roleType)),
+      });
+      setJdStatus("idle");
+    } catch (error) {
+      setJdError(error instanceof Error ? error.message : "AI 暂时无法解析该 JD，请稍后重试。");
+      setJdStatus("error");
+    }
+  };
+
+  const applyJDAnalysis = () => {
+    if (!jdAnalysis?.roleTypes.length) return;
+    setRoleTypes(jdAnalysis.roleTypes);
+    setFilterMenuOpen(false);
+    setJdAssistantOpen(false);
   };
 
   const renderActiveTalentRows = (items: typeof recentActiveTalents, groupRoleType?: DashboardRoleType) => (
@@ -998,6 +1051,10 @@ export function DashboardPage() {
                     <span>近 7 天活跃人才</span>
                     <button type="button" onClick={() => setRoleTypes([])}>重置</button>
                   </div>
+                  <button className="dashboard-jd-entry" type="button" onClick={() => setJdAssistantOpen(true)}>
+                    <span><strong><WandSparkles size={14} />AI 解析 JD</strong><small>粘贴纯文本 JD，自动识别岗位类型</small></span>
+                    <ChevronRight size={15} />
+                  </button>
                   <div className="dashboard-filter-role-section">
                     <span>岗位类型</span>
                     <small>可多选</small>
@@ -1105,6 +1162,38 @@ export function DashboardPage() {
             </div>
             {resumeName && <p className="dashboard-assistant-note">已选择「{resumeName}」。当前请将需分析的简历文字粘贴到输入框。</p>}
             {assistantResult && <p className={`dashboard-assistant-result ${assistantStatus === "error" ? "is-error" : ""}`}><Check size={14} />{assistantResult}</p>}
+          </section>
+        </div>
+      )}
+
+      {jdAssistantOpen && (
+        <div className="dashboard-assistant-overlay" role="dialog" aria-modal="true" aria-label="AI 解析 JD">
+          <button className="dashboard-assistant-backdrop" type="button" aria-label="关闭 AI 解析 JD" onClick={() => setJdAssistantOpen(false)} />
+          <section className="dashboard-jd-panel">
+            <div className="dashboard-assistant-head">
+              <div><span><WandSparkles size={14} /></span><strong>AI 解析 JD</strong><small>将纯文本 JD 交给 DeepSeek，识别岗位并映射为当前可筛选的岗位类型。</small></div>
+              <button className="icon-button" type="button" onClick={() => setJdAssistantOpen(false)} aria-label="关闭 AI 解析 JD"><X size={17} /></button>
+            </div>
+            <textarea value={jdInput} onChange={(event) => setJdInput(event.target.value)} placeholder="粘贴 JD，例如：负责企业级 AI Agent 产品规划与商业化落地，要求 5 年以上产品经验……" />
+            <div className="dashboard-assistant-actions">
+              <span className="dashboard-jd-hint">仅支持纯文本 · 最多 12,000 字</span>
+              <button className="primary-button" type="button" disabled={jdStatus === "loading" || !jdInput.trim()} onClick={analyzeJD}>{jdStatus === "loading" ? <LoaderCircle className="spin" size={15} /> : <WandSparkles size={15} />}{jdStatus === "loading" ? "解析中" : "解析 JD"}</button>
+            </div>
+            {jdError && <p className="dashboard-assistant-result is-error"><TriangleAlert size={14} />{jdError}</p>}
+            {jdAnalysis && (
+              <div className="dashboard-jd-result">
+                <span>DeepSeek 识别</span>
+                <strong>{jdAnalysis.jobTitle}</strong>
+                <p>{jdAnalysis.summary}</p>
+                <div className="dashboard-jd-role-tags">
+                  {jdAnalysis.roleTypes.length > 0 ? jdAnalysis.roleTypes.map((roleType) => {
+                    const option = dashboardRoleTypeOptions.find((item) => item.value === roleType)!;
+                    return <span key={option.value}><Tag size={12} />{option.label}</span>;
+                  }) : <small>暂未能映射到现有岗位类型，请补充 JD 职责与技能要求后重试。</small>}
+                </div>
+                {jdAnalysis.roleTypes.length > 0 && <button className="dashboard-jd-apply" type="button" onClick={applyJDAnalysis}>按此岗位类型筛选 <ArrowUpRight size={14} /></button>}
+              </div>
+            )}
           </section>
         </div>
       )}

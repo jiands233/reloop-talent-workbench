@@ -34,6 +34,10 @@ const worker = {
       return handleDeepSeekAssistant(request, env);
     }
 
+    if (url.pathname === "/api/ai/jd") {
+      return handleDeepSeekJDAnalysis(request, env);
+    }
+
     if (url.pathname === "/_vinext/image") {
       const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
       return handleImageOptimization(request, {
@@ -53,6 +57,31 @@ export default worker;
 
 type DeepSeekResponse = {
   choices?: Array<{ message?: { content?: string } }>;
+};
+
+const jdRoleTypes = [
+  "product-strategy",
+  "product-operations",
+  "growth-commercial",
+  "algorithm-model",
+  "ai-engineering",
+  "backend-architecture",
+  "data-science",
+  "research",
+  "solution",
+  "sales-success",
+  "recruiting",
+  "organization-management",
+  "autonomous-driving",
+  "design-experience",
+] as const;
+
+type JDRoleType = (typeof jdRoleTypes)[number];
+
+type JDAnalysis = {
+  jobTitle: string;
+  summary: string;
+  roleTypes: JDRoleType[];
 };
 
 function json(data: unknown, status = 200): Response {
@@ -132,6 +161,107 @@ async function handleDeepSeekAssistant(request: Request, env: Env): Promise<Resp
   } catch (error) {
     const message = error instanceof DOMException && error.name === "AbortError"
       ? "DeepSeek 响应超时，请缩短输入后重试。"
+      : "无法连接 DeepSeek，请稍后重试。";
+    return json({ error: message }, 502);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function parseJDAnalysis(content: string): JDAnalysis | null {
+  const fencedContent = content.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ?? content;
+  const start = fencedContent.indexOf("{");
+  const end = fencedContent.lastIndexOf("}");
+  if (start < 0 || end < start) return null;
+
+  try {
+    const parsed = JSON.parse(fencedContent.slice(start, end + 1)) as { jobTitle?: unknown; summary?: unknown; roleTypes?: unknown };
+    const jobTitle = typeof parsed.jobTitle === "string" ? parsed.jobTitle.trim() : "";
+    const summary = typeof parsed.summary === "string" ? parsed.summary.trim() : "";
+    const roleTypes = Array.isArray(parsed.roleTypes)
+      ? [...new Set(parsed.roleTypes.filter((roleType): roleType is JDRoleType => typeof roleType === "string" && (jdRoleTypes as readonly string[]).includes(roleType)))].slice(0, 4)
+      : [];
+
+    return jobTitle && summary ? { jobTitle, summary, roleTypes } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function handleDeepSeekJDAnalysis(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") {
+    return json({ error: "仅支持 POST 请求。" }, 405);
+  }
+
+  if (!env.DEEPSEEK_API_KEY) {
+    return json({ error: "DEEPSEEK_API_KEY 尚未配置。请在 ChatGPT 站点的运行环境中添加密钥后重试。" }, 503);
+  }
+
+  let jd = "";
+  try {
+    const body = await request.json() as { jd?: unknown };
+    jd = typeof body.jd === "string" ? body.jd.trim() : "";
+  } catch {
+    return json({ error: "请求内容无法读取。" }, 400);
+  }
+
+  if (!jd) return json({ error: "请先粘贴 JD 文本。" }, 400);
+  if (jd.length > 12_000) return json({ error: "单次输入不能超过 12,000 个字符。" }, 400);
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+  const roleTypeGuide = [
+    "product-strategy=产品策略",
+    "product-operations=产品运营",
+    "growth-commercial=增长 / 商业化",
+    "algorithm-model=算法 / 大模型",
+    "ai-engineering=AI 工程",
+    "backend-architecture=后端 / 架构",
+    "data-science=数据科学",
+    "research=研究 / 科研",
+    "solution=解决方案",
+    "sales-success=销售 / 客户成功",
+    "recruiting=招聘 / 人力",
+    "organization-management=组织 / 管理",
+    "autonomous-driving=智能驾驶",
+    "design-experience=设计 / 用户体验",
+  ].join("；");
+
+  try {
+    const deepSeekResponse = await fetch("https://api.deepseek.com/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.DEEPSEEK_API_KEY}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "deepseek-chat",
+        temperature: 0.1,
+        max_tokens: 450,
+        messages: [
+          {
+            role: "system",
+            content: `你是 RE:LOOP 的 JD 解析器。只根据用户提供的 JD 判断目标岗位；不要编造职位信息、候选人事实或薪资。请只返回一个合法 JSON 对象，禁止 Markdown 和其他文字，格式为 {"jobTitle":"职位名称","summary":"不超过60字的岗位判断与筛选依据","roleTypes":["可选枚举值"]}。roleTypes 只能从以下映射的左侧枚举值中选择 1 到 4 个，按匹配程度排序：${roleTypeGuide}。若无法确定映射，返回空数组。`,
+          },
+          { role: "user", content: jd },
+        ],
+      }),
+      signal: controller.signal,
+    });
+
+    if (!deepSeekResponse.ok) {
+      return json({ error: "DeepSeek 暂时无法处理请求，请稍后重试。" }, deepSeekResponse.status === 429 ? 429 : 502);
+    }
+
+    const payload = await deepSeekResponse.json() as DeepSeekResponse;
+    const content = payload.choices?.[0]?.message?.content?.trim();
+    const result = content ? parseJDAnalysis(content) : null;
+    if (!result) return json({ error: "DeepSeek 返回的岗位解析格式无效，请重试。" }, 502);
+
+    return json(result);
+  } catch (error) {
+    const message = error instanceof DOMException && error.name === "AbortError"
+      ? "DeepSeek 响应超时，请缩短 JD 后重试。"
       : "无法连接 DeepSeek，请稍后重试。";
     return json({ error: message }, 502);
   } finally {
