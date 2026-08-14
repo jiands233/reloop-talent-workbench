@@ -742,7 +742,6 @@ kbd {
 .today-active-detail,
 .today-active-action,
 .live-pill,
-.active-talent-columns,
 .dashboard-selected-role-types > span,
 .active-talent-other-matches {
   display: none !important;
@@ -1750,7 +1749,7 @@ button.metric-card:hover {
 .active-talent-columns,
 .active-talent-row {
   display: grid;
-  grid-template-columns: 28px minmax(140px, 1.12fr) minmax(145px, 1.05fr) minmax(130px, .9fr) minmax(145px, 1.05fr) 54px 96px 16px;
+  grid-template-columns: 28px minmax(125px, 1.1fr) minmax(120px, 1fr) minmax(112px, .86fr) minmax(0, .82fr) 58px 54px 96px 16px;
   align-items: center;
   gap: 7px;
 }
@@ -1768,8 +1767,20 @@ button.metric-card:hover {
   font-size: 11px;
 }
 
+.active-talent-columns > span {
+  visibility: hidden;
+}
+
+.active-talent-columns .active-column-match,
+.active-talent-columns .active-column-score {
+  visibility: visible;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
 .active-column-person { grid-column: 2; }
-.active-talent-columns:not(.has-jd-match) span:last-child { grid-column: 8; }
+.active-talent-columns:not(.has-jd-match) span:last-child { grid-column: 9; }
 .active-talent-columns.has-jd-match span:last-child { grid-column: 9; }
 
 .dashboard-selected-role-types {
@@ -7395,7 +7406,7 @@ button.metric-card:hover {
 
   .active-talent-columns,
   .active-talent-row {
-    grid-template-columns: 22px minmax(125px, 1.2fr) minmax(120px, 1fr) minmax(105px, .9fr) 44px 82px 14px;
+    grid-template-columns: 22px minmax(112px, 1.08fr) minmax(105px, .92fr) minmax(94px, .76fr) minmax(58px, .58fr) 44px 82px 14px;
     gap: 6px;
   }
 
@@ -7410,7 +7421,7 @@ button.metric-card:hover {
   }
 
   .active-talent-columns:not(.has-jd-match) span:last-child {
-    grid-column: 7;
+    grid-column: 8;
   }
 
   .active-talent-columns.has-jd-match span:last-child { grid-column: 8; }
@@ -7706,6 +7717,7 @@ button.metric-card:hover {
     min-height: 72px;
   }
 
+  .active-talent-row,
   .active-talent-row.has-jd-match {
     grid-template-areas:
       "rank person score time open"
@@ -8022,10 +8034,11 @@ button.metric-card:hover {
   .active-talent-row {
     grid-template-areas:
       "rank person score time open"
+      "rank match match time open"
       "rank experience experience time open"
       "rank school school time open";
     grid-template-columns: 22px minmax(0, 1fr) 42px 78px 12px;
-    min-height: 74px;
+    min-height: 89px;
     gap: 2px 7px;
     padding: 3px 2px;
   }

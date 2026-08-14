@@ -849,6 +849,21 @@ const dashboardRoleTypeOptions: { value: DashboardRoleType; label: string; match
   { value: "design-experience", label: "设计 / 用户体验", matches: (talent) => /设计|用户体验/.test(`${talent.role} ${talent.matchRole}`) },
 ];
 
+const talentRoleMatchScores: Record<string, number> = {
+  "zhang-wei": 94,
+  "lin-xia": 91,
+  "chen-mo": 89,
+  "xu-qing": 88,
+  "zhou-ye": 86,
+  "li-na": 84,
+  "wang-chen": 90,
+  "zhao-min": 87,
+  "liu-yang": 88,
+  "gu-xuan": 85,
+  "sun-ning": 86,
+  "he-jing": 83,
+};
+
 export function DashboardPage() {
   const router = useRouter();
   const [template, setTemplate] = useState<DashboardTemplate>("activity");
@@ -986,6 +1001,7 @@ export function DashboardPage() {
             .filter((label): label is string => Boolean(label))
           : [];
         const jdMatch = activeJDAnalysis?.matches.find((match) => match.id === item.talent.id);
+        const roleMatchScore = talentRoleMatchScores[item.talent.id] ?? 80;
 
         return (
           <button
@@ -1014,10 +1030,9 @@ export function DashboardPage() {
               <small>最新动态</small>
               <strong>{item.latestSignal}</strong>
             </span>
-            {activeJDAnalysis && <span className={`active-talent-match ${jdMatch ? (jdMatch.score >= 80 ? "is-high" : jdMatch.score >= 60 ? "is-medium" : "is-review") : ""}`} title={jdMatch?.reason}>
-              <small>JD 匹配</small>
-              {jdMatch ? <strong>{jdMatch.score}<em>{jdMatch.degree}</em></strong> : <strong>—<em>待评估</em></strong>}
-            </span>}
+            <span className={`active-talent-match ${activeJDAnalysis ? (jdMatch ? (jdMatch.score >= 80 ? "is-high" : jdMatch.score >= 60 ? "is-medium" : "is-review") : "") : "is-base"}`} title={activeJDAnalysis ? jdMatch?.reason : `与${item.talent.matchRole}的匹配度`}>
+              {activeJDAnalysis ? <strong>{jdMatch?.score ?? "—"}</strong> : <strong>{roleMatchScore}</strong>}
+            </span>
             <span className="active-talent-score">
               <strong>{item.talent.score}</strong>
               <small>活跃指数</small>
@@ -1040,8 +1055,8 @@ export function DashboardPage() {
       <span className="active-column-experience">工作经历</span>
       <span className="active-column-school">毕业院校</span>
       <span className="active-column-signal">最新动态</span>
-      {activeJDAnalysis && <span className="active-column-match">JD 匹配</span>}
-      <span className="active-column-score">活跃</span>
+      <span className="active-column-match">{activeJDAnalysis ? "JD 匹配" : "匹配度"}</span>
+      <span className="active-column-score">活跃度</span>
       <span className="active-column-time">最近活跃</span>
       <span />
     </div>
