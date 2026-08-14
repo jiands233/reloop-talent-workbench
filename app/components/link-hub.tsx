@@ -858,6 +858,7 @@ export function DashboardPage() {
   const [jdInput, setJdInput] = useState("");
   const [jdAnalysis, setJdAnalysis] = useState<JDAnalysis | null>(null);
   const [activeJDAnalysis, setActiveJDAnalysis] = useState<JDAnalysis | null>(null);
+  const [roleTypesBeforeJD, setRoleTypesBeforeJD] = useState<DashboardRoleType[] | null>(null);
   const [jdStatus, setJdStatus] = useState<"idle" | "loading" | "error">("idle");
   const [jdError, setJdError] = useState("");
 
@@ -910,6 +911,7 @@ export function DashboardPage() {
   const clearRoleTypes = () => {
     setRoleTypes([]);
     setActiveJDAnalysis(null);
+    setRoleTypesBeforeJD(null);
   };
 
   const analyzeJD = async () => {
@@ -956,10 +958,22 @@ export function DashboardPage() {
 
   const applyJDAnalysis = () => {
     if (!jdAnalysis?.roleTypes.length) return;
+    setRoleTypesBeforeJD(roleTypes);
     setRoleTypes(jdAnalysis.roleTypes);
     setActiveJDAnalysis(jdAnalysis);
     setFilterMenuOpen(false);
     setJdAssistantOpen(false);
+  };
+
+  const undoJDAnalysis = () => {
+    setRoleTypes(roleTypesBeforeJD ?? []);
+    setRoleTypesBeforeJD(null);
+    setActiveJDAnalysis(null);
+    setJdAnalysis(null);
+    setJdInput("");
+    setJdError("");
+    setJdStatus("idle");
+    setFilterMenuOpen(false);
   };
 
   const renderActiveTalentRows = (items: typeof recentActiveTalents, groupRoleType?: DashboardRoleType) => (
@@ -1086,6 +1100,9 @@ export function DashboardPage() {
             <button className="dashboard-assistant-trigger" type="button" onClick={() => setJdAssistantOpen(true)}>
               <span><WandSparkles size={13} /></span>输入 JD
             </button>
+            {activeJDAnalysis && <button className="dashboard-jd-undo" type="button" onClick={undoJDAnalysis}>
+              <History size={15} />撤销 JD 匹配
+            </button>}
           </PageHeading>
         </div>
 
