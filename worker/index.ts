@@ -84,6 +84,14 @@ type JDAnalysis = {
   roleTypes: JDRoleType[];
 };
 
+function resolveDeepSeekApiKey(value: unknown, env: Env): string | null {
+  if (typeof value === "string" && value.trim()) {
+    const apiKey = value.trim();
+    return apiKey.length <= 512 ? apiKey : null;
+  }
+  return env.DEEPSEEK_API_KEY?.trim() || null;
+}
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -96,20 +104,21 @@ async function handleDeepSeekAssistant(request: Request, env: Env): Promise<Resp
     return json({ error: "仅支持 POST 请求。" }, 405);
   }
 
-  if (!env.DEEPSEEK_API_KEY) {
-    return json({
-      error: "DEEPSEEK_API_KEY 尚未配置。请在 ChatGPT 站点的运行环境中添加密钥后重试。",
-    }, 503);
-  }
-
   let instruction = "";
   let resumeName = "";
+  let requestApiKey: unknown;
   try {
-    const body = await request.json() as { instruction?: unknown; resumeName?: unknown };
+    const body = await request.json() as { instruction?: unknown; resumeName?: unknown; apiKey?: unknown };
     instruction = typeof body.instruction === "string" ? body.instruction.trim() : "";
     resumeName = typeof body.resumeName === "string" ? body.resumeName.trim() : "";
+    requestApiKey = body.apiKey;
   } catch {
     return json({ error: "请求内容无法读取。" }, 400);
+  }
+
+  const deepSeekApiKey = resolveDeepSeekApiKey(requestApiKey, env);
+  if (!deepSeekApiKey) {
+    return json({ error: "尚未配置 DeepSeek API Key。请前往「设置 → AI 设置」填写后重试。" }, 503);
   }
 
   if (!instruction) {
@@ -126,7 +135,7 @@ async function handleDeepSeekAssistant(request: Request, env: Env): Promise<Resp
     const deepSeekResponse = await fetch("https://api.deepseek.com/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${env.DEEPSEEK_API_KEY}`,
+        Authorization: `Bearer ${deepSeekApiKey}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({
@@ -193,16 +202,19 @@ async function handleDeepSeekJDAnalysis(request: Request, env: Env): Promise<Res
     return json({ error: "仅支持 POST 请求。" }, 405);
   }
 
-  if (!env.DEEPSEEK_API_KEY) {
-    return json({ error: "DEEPSEEK_API_KEY 尚未配置。请在 ChatGPT 站点的运行环境中添加密钥后重试。" }, 503);
-  }
-
   let jd = "";
+  let requestApiKey: unknown;
   try {
-    const body = await request.json() as { jd?: unknown };
+    const body = await request.json() as { jd?: unknown; apiKey?: unknown };
     jd = typeof body.jd === "string" ? body.jd.trim() : "";
+    requestApiKey = body.apiKey;
   } catch {
     return json({ error: "请求内容无法读取。" }, 400);
+  }
+
+  const deepSeekApiKey = resolveDeepSeekApiKey(requestApiKey, env);
+  if (!deepSeekApiKey) {
+    return json({ error: "尚未配置 DeepSeek API Key。请前往「设置 → AI 设置」填写后重试。" }, 503);
   }
 
   if (!jd) return json({ error: "请先粘贴 JD 文本。" }, 400);
@@ -231,7 +243,7 @@ async function handleDeepSeekJDAnalysis(request: Request, env: Env): Promise<Res
     const deepSeekResponse = await fetch("https://api.deepseek.com/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${env.DEEPSEEK_API_KEY}`,
+        Authorization: `Bearer ${deepSeekApiKey}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({

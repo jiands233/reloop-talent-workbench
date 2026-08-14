@@ -25,6 +25,7 @@ import {
   Globe2,
   GraduationCap,
   History,
+  KeyRound,
   ListFilter,
   LoaderCircle,
   Mail,
@@ -67,6 +68,17 @@ import { DirectGlassSegment } from "./direct-glass-segment";
 
 const FOLLOWED_TALENT_STORAGE_KEY = "reloop-followed-talent-ids";
 const FOLLOWED_TALENT_EVENT = "reloop-followed-talents-changed";
+const DEEPSEEK_API_KEY_STORAGE_KEY = "reloop-deepseek-api-key";
+
+function readDeepSeekApiKey(): string {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(DEEPSEEK_API_KEY_STORAGE_KEY)?.trim() ?? "";
+}
+
+function maskApiKey(apiKey: string): string {
+  if (apiKey.length <= 8) return "已保存";
+  return `${apiKey.slice(0, 3)}••••${apiKey.slice(-4)}`;
+}
 const defaultFollowedTalentIds = ["zhang-wei", "lin-xia", "chen-mo", "wang-chen"];
 
 function readFollowedTalentIds(): string[] {
@@ -462,6 +474,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const sectionTitle = pathname.startsWith("/insights")
     ? "AI 洞察"
+    : pathname.startsWith("/settings")
+      ? "AI 设置"
     : pathname.startsWith("/projects")
       ? "特别关注人选"
     : pathname.startsWith("/sources")
@@ -541,7 +555,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
         <div className="sidebar-bottom">
           <button><CircleHelp size={17} />帮助中心</button>
-          <button><Settings size={17} />设置</button>
+          <button onClick={() => router.push("/settings")}><Settings size={17} />设置</button>
           <div className="profile-mini">
             <span className="avatar avatar-sm avatar-slate">M</span>
             <span><strong>米娅</strong><small>管理员</small></span>
@@ -899,7 +913,7 @@ export function DashboardPage() {
       const response = await fetch("/api/ai", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ instruction: assistantInput, resumeName }),
+        body: JSON.stringify({ instruction: assistantInput, resumeName, apiKey: readDeepSeekApiKey() || undefined }),
       });
       const payload = await response.json() as { content?: string; error?: string };
       if (!response.ok || !payload.content) {
@@ -929,7 +943,7 @@ export function DashboardPage() {
       const response = await fetch("/api/ai/jd", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jd }),
+        body: JSON.stringify({ jd, apiKey: readDeepSeekApiKey() || undefined }),
       });
       const payload = await response.json() as Partial<JDAnalysis> & { error?: string };
       if (!response.ok || !payload.jobTitle || !payload.summary || !Array.isArray(payload.roleTypes)) {
@@ -1197,6 +1211,79 @@ export function DashboardPage() {
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  const router = useRouter();
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [storedApiKey, setStoredApiKey] = useState(readDeepSeekApiKey);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  const saveApiKey = () => {
+    const apiKey = apiKeyInput.trim();
+    if (apiKey.length < 10) {
+      setNotice("请输入有效的 DeepSeek API Key。");
+      return;
+    }
+    window.localStorage.setItem(DEEPSEEK_API_KEY_STORAGE_KEY, apiKey);
+    setStoredApiKey(apiKey);
+    setApiKeyInput("");
+    setNotice("已保存到当前浏览器，JD 解析和 AI 助手现在可以使用它。");
+  };
+
+  const clearApiKey = () => {
+    window.localStorage.removeItem(DEEPSEEK_API_KEY_STORAGE_KEY);
+    setStoredApiKey("");
+    setApiKeyInput("");
+    setNotice("已从当前浏览器移除 DeepSeek API Key。");
+  };
+
+  return (
+    <div className="settings-page">
+      <PageHeading
+        eyebrow="个人设置"
+        title="AI 设置"
+        description="配置你的 DeepSeek API Key，用于 JD 解析与 AI 助手。"
+      />
+      <section className="settings-layout" aria-labelledby="deepseek-settings-title">
+        <div className="settings-main-card">
+          <div className="settings-card-heading">
+            <span className="settings-icon"><KeyRound size={18} /></span>
+            <div><h2 id="deepseek-settings-title">DeepSeek API Key</h2><p>填写后，AI 解析 JD 和「输入指令或上传简历」都会使用你的 Key。</p></div>
+          </div>
+          <label className="settings-key-label" htmlFor="deepseek-api-key">API Key</label>
+          <div className="settings-key-input">
+            <input
+              id="deepseek-api-key"
+              type={showApiKey ? "text" : "password"}
+              value={apiKeyInput}
+              maxLength={512}
+              onChange={(event) => { setApiKeyInput(event.target.value); setNotice(""); }}
+              placeholder={storedApiKey ? `已配置：${maskApiKey(storedApiKey)}` : "sk-..."}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button type="button" onClick={() => setShowApiKey((current) => !current)}>{showApiKey ? "隐藏" : "显示"}</button>
+          </div>
+          <div className="settings-key-actions">
+            <button className="primary-button" type="button" onClick={saveApiKey}><ShieldCheck size={15} />保存并启用</button>
+            {storedApiKey && <button className="settings-clear-key" type="button" onClick={clearApiKey}>移除此 Key</button>}
+          </div>
+          {notice && <p className={`settings-notice ${notice.startsWith("请输入") ? "is-error" : ""}`}><Check size={14} />{notice}</p>}
+        </div>
+        <aside className="settings-security-note">
+          <span><ShieldCheck size={16} />密钥使用方式</span>
+          <ol>
+            <li>Key 只保存在当前浏览器的本地存储，不写入人才库或数据库。</li>
+            <li>仅在你点击解析 JD 或使用 AI 助手时，随当次请求传给服务端并转发至 DeepSeek。</li>
+            <li>服务端不会持久化或展示你的 Key；移除后，本浏览器将不再使用它。</li>
+          </ol>
+        </aside>
+      </section>
+      <button className="settings-back" type="button" onClick={() => router.push("/")}>返回总览 <ArrowUpRight size={14} /></button>
     </div>
   );
 }

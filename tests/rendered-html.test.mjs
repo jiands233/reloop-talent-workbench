@@ -28,6 +28,7 @@ for (const pathname of [
   "/jobs",
   "/projects",
   "/sources",
+  "/settings",
   "/talent/zhang-wei",
   "/insights",
 ]) {
