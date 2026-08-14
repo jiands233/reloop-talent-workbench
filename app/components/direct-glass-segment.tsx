@@ -10,6 +10,7 @@ import {
 export type DirectGlassOption<T extends string> = {
   value: T;
   label: string;
+  disabled?: boolean;
 };
 
 type DragState = {
@@ -83,7 +84,8 @@ export function DirectGlassSegment<T extends string>({
     if (!cancelled && active.moved) {
       const step = active.trackWidth / options.length;
       const projected = clamp(active.progress + Math.max(-0.5, Math.min(0.5, (active.velocity / step) * 140)));
-      onChange(options[Math.round(projected)].value);
+      const nextOption = options[Math.round(projected)];
+      if (!nextOption.disabled) onChange(nextOption.value);
       suppressClick.current = true;
       window.setTimeout(() => { suppressClick.current = false; }, 0);
     }
@@ -107,7 +109,7 @@ export function DirectGlassSegment<T extends string>({
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1 : clamp(selectedIndex + (event.key === "ArrowLeft" ? -1 : 1));
-        onChange(options[nextIndex].value);
+        if (!options[nextIndex].disabled) onChange(options[nextIndex].value);
         const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button");
         window.requestAnimationFrame(() => buttons[nextIndex]?.focus());
       }}
@@ -119,11 +121,13 @@ export function DirectGlassSegment<T extends string>({
           key={option.value}
           className={option.value === value ? "active" : ""}
           aria-pressed={option.value === value}
+          disabled={option.disabled}
           onClick={(event) => {
             if (suppressClick.current) {
               event.preventDefault();
               return;
             }
+            if (option.disabled) return;
             onChange(option.value);
           }}
         >

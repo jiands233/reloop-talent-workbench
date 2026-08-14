@@ -873,6 +873,11 @@ export function DashboardPage() {
     return () => window.removeEventListener("keydown", closeAssistant);
   }, []);
 
+  const jdMatchScores = useMemo(
+    () => new Map(activeJDAnalysis?.matches.map((match) => [match.id, match.score]) ?? []),
+    [activeJDAnalysis],
+  );
+
   const sortedRecentTalents = useMemo(
     () => {
       return recentActiveTalents
@@ -880,9 +885,11 @@ export function DashboardPage() {
           if (item.activeMinutes > 7 * 24 * 60) return false;
           return true;
         })
-        .sort((a, b) => template === "activity" ? a.activeMinutes - b.activeMinutes : b.talent.score - a.talent.score);
+        .sort((a, b) => template === "match" && activeJDAnalysis
+          ? (jdMatchScores.get(b.talent.id) ?? -1) - (jdMatchScores.get(a.talent.id) ?? -1)
+          : a.activeMinutes - b.activeMinutes);
     },
-    [template],
+    [template, activeJDAnalysis, jdMatchScores],
   );
 
   const filteredRecentTalents = useMemo(
@@ -912,6 +919,7 @@ export function DashboardPage() {
     setRoleTypes([]);
     setActiveJDAnalysis(null);
     setRoleTypesBeforeJD(null);
+    setTemplate("activity");
   };
 
   const analyzeJD = async () => {
@@ -974,6 +982,7 @@ export function DashboardPage() {
     setJdError("");
     setJdStatus("idle");
     setFilterMenuOpen(false);
+    setTemplate("activity");
   };
 
   const renderActiveTalentRows = (items: typeof recentActiveTalents, groupRoleType?: DashboardRoleType) => (
@@ -1054,8 +1063,11 @@ export function DashboardPage() {
             <DirectGlassSegment
               className="dashboard-template-segment"
               value={template}
-              options={dashboardTemplateOptions}
-              onChange={setTemplate}
+              options={dashboardTemplateOptions.map((option) => ({ ...option, disabled: option.value === "match" && !activeJDAnalysis }))}
+              onChange={(nextTemplate) => {
+                if (nextTemplate === "match" && !activeJDAnalysis) return;
+                setTemplate(nextTemplate);
+              }}
               ariaLabel="选择人才展示模板"
             />
             <div className="dashboard-filter-wrap">
