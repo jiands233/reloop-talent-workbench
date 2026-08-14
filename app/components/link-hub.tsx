@@ -2216,20 +2216,6 @@ export function TalentDetailPage() {
             <FolderOpen size={15} />
             <span><strong>收藏与文件夹状态</strong><small>{isFollowed ? "已加入特别关注 · 持续接收动态" : savedFolder ? "已加入「优先跟进」文件夹 · 刚刚" : "当前未特别关注，也未加入文件夹"}</small></span>
           </div>
-          <div className="portrait-section radar-section">
-            <h3>能力雷达</h3>
-            <div className="radar-chart">
-              <svg viewBox="0 0 240 210" aria-label="人才能力雷达图">
-                <polygon className="radar-grid outer" points="120,16 210,68 210,142 120,194 30,142 30,68" />
-                <polygon className="radar-grid" points="120,45 180,80 180,130 120,165 60,130 60,80" />
-                <polygon className="radar-grid" points="120,75 150,92 150,118 120,135 90,118 90,92" />
-                <line x1="120" y1="16" x2="120" y2="194" /><line x1="30" y1="68" x2="210" y2="142" /><line x1="210" y1="68" x2="30" y2="142" />
-                <polygon className="radar-value" points="120,27 199,73 190,132 120,178 43,136 48,78" />
-                <circle cx="120" cy="27" r="3" /><circle cx="199" cy="73" r="3" /><circle cx="190" cy="132" r="3" /><circle cx="120" cy="178" r="3" /><circle cx="43" cy="136" r="3" /><circle cx="48" cy="78" r="3" />
-              </svg>
-              <span className="radar-label label-product">产品判断</span><span className="radar-label label-tech">技术理解</span><span className="radar-label label-market">商业化</span><span className="radar-label label-lead">领导力</span><span className="radar-label label-innovate">创新力</span><span className="radar-label label-execute">执行力</span>
-            </div>
-          </div>
         </section>
 
         <aside className="detail-column signal-column">
