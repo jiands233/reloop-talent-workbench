@@ -1741,6 +1741,11 @@ button.metric-card:hover {
   gap: 7px;
 }
 
+.active-talent-columns.has-jd-match,
+.active-talent-row.has-jd-match {
+  grid-template-columns: 28px minmax(130px, 1.05fr) minmax(130px, 1fr) minmax(116px, .82fr) minmax(125px, .9fr) minmax(84px, .68fr) 54px 96px 16px;
+}
+
 .active-talent-columns {
   min-height: 24px;
   padding: 0 8px;
@@ -1750,7 +1755,8 @@ button.metric-card:hover {
 }
 
 .active-column-person { grid-column: 2; }
-.active-talent-columns span:last-child { grid-column: 8; }
+.active-talent-columns:not(.has-jd-match) span:last-child { grid-column: 8; }
+.active-talent-columns.has-jd-match span:last-child { grid-column: 9; }
 
 .dashboard-selected-role-types {
   display: flex;
@@ -1981,6 +1987,7 @@ button.metric-card:hover {
 .active-talent-experience,
 .active-talent-school,
 .active-talent-signal,
+.active-talent-match,
 .active-talent-score,
 .active-talent-time {
   display: flex;
@@ -1992,6 +1999,7 @@ button.metric-card:hover {
 .active-talent-experience small,
 .active-talent-school small,
 .active-talent-signal small,
+.active-talent-match small,
 .active-talent-score small,
 .active-talent-time small {
   color: var(--muted);
@@ -2009,6 +2017,31 @@ button.metric-card:hover {
 .active-talent-signal strong {
   color: var(--blue);
 }
+
+.active-talent-match strong {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--text-2);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.active-talent-match strong em {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.active-talent-match.is-high strong { color: var(--green); }
+.active-talent-match.is-medium strong { color: var(--blue); }
+.active-talent-match.is-review strong { color: var(--amber); }
 
 .active-talent-score {
   align-items: center;
@@ -7352,14 +7385,21 @@ button.metric-card:hover {
     gap: 6px;
   }
 
+  .active-talent-columns.has-jd-match,
+  .active-talent-row.has-jd-match {
+    grid-template-columns: 22px minmax(112px, 1.08fr) minmax(105px, .92fr) minmax(94px, .76fr) minmax(70px, .58fr) 44px 82px 14px;
+  }
+
   .active-column-signal,
   .active-talent-signal {
     display: none;
   }
 
-  .active-talent-columns span:last-child {
+  .active-talent-columns:not(.has-jd-match) span:last-child {
     grid-column: 7;
   }
+
+  .active-talent-columns.has-jd-match span:last-child { grid-column: 8; }
 
   .recommend-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -7649,6 +7689,16 @@ button.metric-card:hover {
 
   .active-talent-row {
     min-height: 72px;
+  }
+
+  .active-talent-row.has-jd-match {
+    grid-template-areas:
+      "rank person score time open"
+      "rank match match time open"
+      "rank experience experience time open"
+      "rank school school time open";
+    grid-template-columns: 22px minmax(0, 1fr) 42px 78px 12px;
+    min-height: 89px;
   }
 
   .dashboard-assistant-overlay {
@@ -7969,6 +8019,7 @@ button.metric-card:hover {
   .active-talent-person { grid-area: person; }
   .active-talent-experience { grid-area: experience; }
   .active-talent-school { grid-area: school; }
+  .active-talent-match { grid-area: match; }
   .active-talent-score { grid-area: score; }
   .active-talent-time { grid-area: time; }
   .active-talent-open { grid-area: open; }

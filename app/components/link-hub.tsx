@@ -822,6 +822,14 @@ type JDAnalysis = {
   jobTitle: string;
   summary: string;
   roleTypes: DashboardRoleType[];
+  matches: JDMatch[];
+};
+
+type JDMatch = {
+  id: string;
+  score: number;
+  degree: "高度匹配" | "较匹配" | "待确认";
+  reason: string;
 };
 
 const dashboardRoleTypeOptions: { value: DashboardRoleType; label: string; matches: (talent: Talent) => boolean }[] = [
@@ -846,21 +854,16 @@ export function DashboardPage() {
   const [template, setTemplate] = useState<DashboardTemplate>("activity");
   const [roleTypes, setRoleTypes] = useState<DashboardRoleType[]>([]);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
-  const [assistantInput, setAssistantInput] = useState("");
-  const [resumeName, setResumeName] = useState("");
-  const [assistantResult, setAssistantResult] = useState("");
-  const [assistantStatus, setAssistantStatus] = useState<"idle" | "loading" | "error">("idle");
   const [jdAssistantOpen, setJdAssistantOpen] = useState(false);
   const [jdInput, setJdInput] = useState("");
   const [jdAnalysis, setJdAnalysis] = useState<JDAnalysis | null>(null);
+  const [activeJDAnalysis, setActiveJDAnalysis] = useState<JDAnalysis | null>(null);
   const [jdStatus, setJdStatus] = useState<"idle" | "loading" | "error">("idle");
   const [jdError, setJdError] = useState("");
 
   useEffect(() => {
     const closeAssistant = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setAssistantOpen(false);
         setJdAssistantOpen(false);
         setFilterMenuOpen(false);
       }
@@ -904,27 +907,9 @@ export function DashboardPage() {
     ? `岗位类型 · ${roleTypes.map((type) => dashboardRoleTypeOptions.find((option) => option.value === type)?.label).join("、")}`
     : "全部活跃人才";
   const toggleRoleType = (roleType: DashboardRoleType) => setRoleTypes((current) => current.includes(roleType) ? current.filter((item) => item !== roleType) : [...current, roleType]);
-
-  const askAssistant = async () => {
-    setAssistantStatus("loading");
-    setAssistantResult("");
-
-    try {
-      const response = await fetch("/api/ai", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ instruction: assistantInput, resumeName, apiKey: readDeepSeekApiKey() || undefined }),
-      });
-      const payload = await response.json() as { content?: string; error?: string };
-      if (!response.ok || !payload.content) {
-        throw new Error(payload.error || "AI 暂时无法处理请求，请稍后重试。");
-      }
-      setAssistantResult(payload.content);
-      setAssistantStatus("idle");
-    } catch (error) {
-      setAssistantResult(error instanceof Error ? error.message : "AI 暂时无法处理请求，请稍后重试。");
-      setAssistantStatus("error");
-    }
+  const clearRoleTypes = () => {
+    setRoleTypes([]);
+    setActiveJDAnalysis(null);
   };
 
   const analyzeJD = async () => {
@@ -943,16 +928,24 @@ export function DashboardPage() {
       const response = await fetch("/api/ai/jd", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jd, apiKey: readDeepSeekApiKey() || undefined }),
+        body: JSON.stringify({
+          jd,
+          apiKey: readDeepSeekApiKey() || undefined,
+          candidates: talents.map(({ id, role, matchRole, experience, industry, city }) => ({ id, role, matchRole, experience, industry, city })),
+        }),
       });
       const payload = await response.json() as Partial<JDAnalysis> & { error?: string };
-      if (!response.ok || !payload.jobTitle || !payload.summary || !Array.isArray(payload.roleTypes)) {
+      if (!response.ok || !payload.jobTitle || !payload.summary || !Array.isArray(payload.roleTypes) || !Array.isArray(payload.matches)) {
         throw new Error(payload.error || "AI 暂时无法解析该 JD，请稍后重试。");
       }
       setJdAnalysis({
         jobTitle: payload.jobTitle,
         summary: payload.summary,
         roleTypes: payload.roleTypes.filter((roleType): roleType is DashboardRoleType => dashboardRoleTypeOptions.some((option) => option.value === roleType)),
+        matches: payload.matches.flatMap((match) => {
+          if (!match || typeof match.id !== "string" || typeof match.score !== "number" || !["高度匹配", "较匹配", "待确认"].includes(match.degree ?? "") || typeof match.reason !== "string") return [];
+          return [{ id: match.id, score: Math.max(0, Math.min(100, Math.round(match.score))), degree: match.degree as JDMatch["degree"], reason: match.reason }];
+        }),
       });
       setJdStatus("idle");
     } catch (error) {
@@ -964,6 +957,7 @@ export function DashboardPage() {
   const applyJDAnalysis = () => {
     if (!jdAnalysis?.roleTypes.length) return;
     setRoleTypes(jdAnalysis.roleTypes);
+    setActiveJDAnalysis(jdAnalysis);
     setFilterMenuOpen(false);
     setJdAssistantOpen(false);
   };
@@ -977,10 +971,11 @@ export function DashboardPage() {
             .map((roleType) => dashboardRoleTypeOptions.find((option) => option.value === roleType)?.label)
             .filter((label): label is string => Boolean(label))
           : [];
+        const jdMatch = activeJDAnalysis?.matches.find((match) => match.id === item.talent.id);
 
         return (
           <button
-            className="active-talent-row"
+            className={`active-talent-row ${activeJDAnalysis ? "has-jd-match" : ""}`}
             key={item.talent.id}
             onClick={() => router.push(`/talent/${item.talent.id}`)}
           >
@@ -1005,6 +1000,10 @@ export function DashboardPage() {
               <small>最新动态</small>
               <strong>{item.latestSignal}</strong>
             </span>
+            {activeJDAnalysis && <span className={`active-talent-match ${jdMatch ? (jdMatch.score >= 80 ? "is-high" : jdMatch.score >= 60 ? "is-medium" : "is-review") : ""}`} title={jdMatch?.reason}>
+              <small>JD 匹配</small>
+              {jdMatch ? <strong>{jdMatch.score}<em>{jdMatch.degree}</em></strong> : <strong>—<em>待评估</em></strong>}
+            </span>}
             <span className="active-talent-score">
               <strong>{item.talent.score}</strong>
               <small>活跃指数</small>
@@ -1022,11 +1021,12 @@ export function DashboardPage() {
   );
 
   const renderActiveTalentColumns = () => (
-    <div className="active-talent-columns" aria-hidden="true">
+    <div className={`active-talent-columns ${activeJDAnalysis ? "has-jd-match" : ""}`} aria-hidden="true">
       <span className="active-column-person">人才</span>
       <span className="active-column-experience">工作经历</span>
       <span className="active-column-school">毕业院校</span>
       <span className="active-column-signal">最新动态</span>
+      {activeJDAnalysis && <span className="active-column-match">JD 匹配</span>}
       <span className="active-column-score">活跃</span>
       <span className="active-column-time">最近活跃</span>
       <span />
@@ -1063,12 +1063,8 @@ export function DashboardPage() {
                 <div id="dashboard-filter-menu" className="dashboard-filter-menu" role="menu" aria-label="总览筛选">
                   <div className="dashboard-filter-menu-head">
                     <span>近 7 天活跃人才</span>
-                    <button type="button" onClick={() => setRoleTypes([])}>重置</button>
+                    <button type="button" onClick={clearRoleTypes}>重置</button>
                   </div>
-                  <button className="dashboard-jd-entry" type="button" onClick={() => setJdAssistantOpen(true)}>
-                    <span><strong><WandSparkles size={14} />AI 解析 JD</strong><small>粘贴纯文本 JD，自动识别岗位类型</small></span>
-                    <ChevronRight size={15} />
-                  </button>
                   <div className="dashboard-filter-role-section">
                     <span>岗位类型</span>
                     <small>可多选</small>
@@ -1091,8 +1087,8 @@ export function DashboardPage() {
                 </div>
               )}
             </div>
-            <button className="dashboard-assistant-trigger" type="button" onClick={() => setAssistantOpen(true)}>
-              <span>：</span>输入指令或上传简历
+            <button className="dashboard-assistant-trigger" type="button" onClick={() => setJdAssistantOpen(true)}>
+              <span><WandSparkles size={13} /></span>输入 JD
             </button>
           </PageHeading>
         </div>
@@ -1132,7 +1128,7 @@ export function DashboardPage() {
                 </button>
               ))}
             </div>
-            <button className="dashboard-clear-roles" type="button" onClick={() => setRoleTypes([])}>清除全部</button>
+            <button className="dashboard-clear-roles" type="button" onClick={clearRoleTypes}>清除全部</button>
           </div>
         )}
         <div
@@ -1161,36 +1157,17 @@ export function DashboardPage() {
         </div>
       </section>
 
-      {assistantOpen && (
-        <div className="dashboard-assistant-overlay" role="dialog" aria-modal="true" aria-label="冒号 AI 助手">
-          <button className="dashboard-assistant-backdrop" type="button" aria-label="关闭冒号 AI 助手" onClick={() => setAssistantOpen(false)} />
-          <section className="dashboard-assistant-panel">
-            <div className="dashboard-assistant-head">
-              <div><span>：</span><strong>冒号 AI 助手</strong><small>由 DeepSeek 分析需求或简历文本，生成标签与岗位匹配建议。</small></div>
-              <button className="icon-button" type="button" onClick={() => setAssistantOpen(false)} aria-label="关闭冒号 AI 助手"><X size={17} /></button>
-            </div>
-            <textarea value={assistantInput} onChange={(event) => setAssistantInput(event.target.value)} placeholder="例如：找近 7 天活跃、适合 AI 产品总监的人才；或粘贴候选人简历内容…" />
-            <div className="dashboard-assistant-actions">
-              <label className="dashboard-resume-upload"><FileText size={15} />{resumeName || "选择简历"}<input type="file" accept=".pdf,.doc,.docx" onChange={(event) => setResumeName(event.target.files?.[0]?.name ?? "")} /></label>
-              <button className="primary-button" type="button" disabled={assistantStatus === "loading"} onClick={askAssistant}>{assistantStatus === "loading" ? <LoaderCircle className="spin" size={15} /> : <Sparkles size={15} />}{assistantStatus === "loading" ? "分析中" : "交给 AI"}</button>
-            </div>
-            {resumeName && <p className="dashboard-assistant-note">已选择「{resumeName}」。当前请将需分析的简历文字粘贴到输入框。</p>}
-            {assistantResult && <p className={`dashboard-assistant-result ${assistantStatus === "error" ? "is-error" : ""}`}><Check size={14} />{assistantResult}</p>}
-          </section>
-        </div>
-      )}
-
       {jdAssistantOpen && (
         <div className="dashboard-assistant-overlay" role="dialog" aria-modal="true" aria-label="AI 解析 JD">
           <button className="dashboard-assistant-backdrop" type="button" aria-label="关闭 AI 解析 JD" onClick={() => setJdAssistantOpen(false)} />
           <section className="dashboard-jd-panel">
             <div className="dashboard-assistant-head">
-              <div><span><WandSparkles size={14} /></span><strong>AI 解析 JD</strong><small>将纯文本 JD 交给 DeepSeek，识别岗位并映射为当前可筛选的岗位类型。</small></div>
+              <div><span><WandSparkles size={14} /></span><strong>输入 JD</strong><small>DeepSeek 将识别岗位类型，并基于候选人的岗位与经历摘要生成匹配分。</small></div>
               <button className="icon-button" type="button" onClick={() => setJdAssistantOpen(false)} aria-label="关闭 AI 解析 JD"><X size={17} /></button>
             </div>
             <textarea value={jdInput} onChange={(event) => setJdInput(event.target.value)} placeholder="粘贴 JD，例如：负责企业级 AI Agent 产品规划与商业化落地，要求 5 年以上产品经验……" />
             <div className="dashboard-assistant-actions">
-              <span className="dashboard-jd-hint">仅支持纯文本 · 最多 12,000 字</span>
+              <span className="dashboard-jd-hint">仅支持纯文本 · 同时会使用候选人的岗位与经历摘要进行匹配</span>
               <button className="primary-button" type="button" disabled={jdStatus === "loading" || !jdInput.trim()} onClick={analyzeJD}>{jdStatus === "loading" ? <LoaderCircle className="spin" size={15} /> : <WandSparkles size={15} />}{jdStatus === "loading" ? "解析中" : "解析 JD"}</button>
             </div>
             {jdError && <p className="dashboard-assistant-result is-error"><TriangleAlert size={14} />{jdError}</p>}
@@ -1205,7 +1182,7 @@ export function DashboardPage() {
                     return <span key={option.value}><Tag size={12} />{option.label}</span>;
                   }) : <small>暂未能映射到现有岗位类型，请补充 JD 职责与技能要求后重试。</small>}
                 </div>
-                {jdAnalysis.roleTypes.length > 0 && <button className="dashboard-jd-apply" type="button" onClick={applyJDAnalysis}>按此岗位类型筛选 <ArrowUpRight size={14} /></button>}
+                {jdAnalysis.roleTypes.length > 0 && <button className="dashboard-jd-apply" type="button" onClick={applyJDAnalysis}>应用筛选并查看匹配分 <ArrowUpRight size={14} /></button>}
               </div>
             )}
           </section>
@@ -1231,7 +1208,7 @@ export function SettingsPage() {
     window.localStorage.setItem(DEEPSEEK_API_KEY_STORAGE_KEY, apiKey);
     setStoredApiKey(apiKey);
     setApiKeyInput("");
-    setNotice("已保存到当前浏览器，JD 解析和 AI 助手现在可以使用它。");
+    setNotice("已保存到当前浏览器，输入 JD 后即可生成匹配分。");
   };
 
   const clearApiKey = () => {
@@ -1246,13 +1223,13 @@ export function SettingsPage() {
       <PageHeading
         eyebrow="个人设置"
         title="AI 设置"
-        description="配置你的 DeepSeek API Key，用于 JD 解析与 AI 助手。"
+        description="配置你的 DeepSeek API Key，用于 JD 解析与候选人匹配。"
       />
       <section className="settings-layout" aria-labelledby="deepseek-settings-title">
         <div className="settings-main-card">
           <div className="settings-card-heading">
             <span className="settings-icon"><KeyRound size={18} /></span>
-            <div><h2 id="deepseek-settings-title">DeepSeek API Key</h2><p>填写后，AI 解析 JD 和「输入指令或上传简历」都会使用你的 Key。</p></div>
+            <div><h2 id="deepseek-settings-title">DeepSeek API Key</h2><p>填写后，「输入 JD」会解析岗位并生成候选人匹配分。</p></div>
           </div>
           <label className="settings-key-label" htmlFor="deepseek-api-key">API Key</label>
           <div className="settings-key-input">
@@ -1278,7 +1255,7 @@ export function SettingsPage() {
           <span><ShieldCheck size={16} />密钥使用方式</span>
           <ol>
             <li>Key 只保存在当前浏览器的本地存储，不写入人才库或数据库。</li>
-            <li>仅在你点击解析 JD 或使用 AI 助手时，随当次请求传给服务端并转发至 DeepSeek。</li>
+            <li>仅在你点击解析 JD 时，Key、JD 和候选人的岗位与经历摘要会随当次请求传给服务端并转发至 DeepSeek。</li>
             <li>服务端不会持久化或展示你的 Key；移除后，本浏览器将不再使用它。</li>
           </ol>
         </aside>

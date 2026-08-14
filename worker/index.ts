@@ -82,6 +82,23 @@ type JDAnalysis = {
   jobTitle: string;
   summary: string;
   roleTypes: JDRoleType[];
+  matches: JDMatch[];
+};
+
+type JDCandidate = {
+  id: string;
+  role: string;
+  matchRole: string;
+  experience: string;
+  industry: string;
+  city: string;
+};
+
+type JDMatch = {
+  id: string;
+  score: number;
+  degree: "高度匹配" | "较匹配" | "待确认";
+  reason: string;
 };
 
 function resolveDeepSeekApiKey(value: unknown, env: Env): string | null {
@@ -177,21 +194,33 @@ async function handleDeepSeekAssistant(request: Request, env: Env): Promise<Resp
   }
 }
 
-function parseJDAnalysis(content: string): JDAnalysis | null {
+function parseJDAnalysis(content: string, candidateIds: Set<string>): JDAnalysis | null {
   const fencedContent = content.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ?? content;
   const start = fencedContent.indexOf("{");
   const end = fencedContent.lastIndexOf("}");
   if (start < 0 || end < start) return null;
 
   try {
-    const parsed = JSON.parse(fencedContent.slice(start, end + 1)) as { jobTitle?: unknown; summary?: unknown; roleTypes?: unknown };
+    const parsed = JSON.parse(fencedContent.slice(start, end + 1)) as { jobTitle?: unknown; summary?: unknown; roleTypes?: unknown; matches?: unknown };
     const jobTitle = typeof parsed.jobTitle === "string" ? parsed.jobTitle.trim() : "";
     const summary = typeof parsed.summary === "string" ? parsed.summary.trim() : "";
     const roleTypes = Array.isArray(parsed.roleTypes)
       ? [...new Set(parsed.roleTypes.filter((roleType): roleType is JDRoleType => typeof roleType === "string" && (jdRoleTypes as readonly string[]).includes(roleType)))].slice(0, 4)
       : [];
 
-    return jobTitle && summary ? { jobTitle, summary, roleTypes } : null;
+    const matches = Array.isArray(parsed.matches)
+      ? parsed.matches.flatMap((match) => {
+        if (!match || typeof match !== "object") return [];
+        const item = match as { id?: unknown; score?: unknown; degree?: unknown; reason?: unknown };
+        if (typeof item.id !== "string" || !candidateIds.has(item.id) || typeof item.score !== "number" || typeof item.reason !== "string") return [];
+        const degree = item.degree === "高度匹配" || item.degree === "较匹配" || item.degree === "待确认"
+          ? item.degree
+          : item.score >= 80 ? "高度匹配" : item.score >= 60 ? "较匹配" : "待确认";
+        return [{ id: item.id, score: Math.max(0, Math.min(100, Math.round(item.score))), degree, reason: item.reason.trim().slice(0, 80) } satisfies JDMatch];
+      })
+      : [];
+
+    return jobTitle && summary ? { jobTitle, summary, roleTypes, matches } : null;
   } catch {
     return null;
   }
@@ -204,10 +233,24 @@ async function handleDeepSeekJDAnalysis(request: Request, env: Env): Promise<Res
 
   let jd = "";
   let requestApiKey: unknown;
+  let candidates: JDCandidate[] = [];
   try {
-    const body = await request.json() as { jd?: unknown; apiKey?: unknown };
+    const body = await request.json() as { jd?: unknown; apiKey?: unknown; candidates?: unknown };
     jd = typeof body.jd === "string" ? body.jd.trim() : "";
     requestApiKey = body.apiKey;
+    candidates = Array.isArray(body.candidates)
+      ? body.candidates.flatMap((candidate) => {
+        if (!candidate || typeof candidate !== "object") return [];
+        const item = candidate as Record<string, unknown>;
+        const id = typeof item.id === "string" ? item.id.trim() : "";
+        const role = typeof item.role === "string" ? item.role.trim() : "";
+        const matchRole = typeof item.matchRole === "string" ? item.matchRole.trim() : "";
+        const experience = typeof item.experience === "string" ? item.experience.trim() : "";
+        const industry = typeof item.industry === "string" ? item.industry.trim() : "";
+        const city = typeof item.city === "string" ? item.city.trim() : "";
+        return id && role && matchRole && experience ? [{ id, role: role.slice(0, 160), matchRole: matchRole.slice(0, 160), experience: experience.slice(0, 220), industry: industry.slice(0, 80), city: city.slice(0, 80) }] : [];
+      }).slice(0, 40)
+      : [];
   } catch {
     return json({ error: "请求内容无法读取。" }, 400);
   }
@@ -219,6 +262,7 @@ async function handleDeepSeekJDAnalysis(request: Request, env: Env): Promise<Res
 
   if (!jd) return json({ error: "请先粘贴 JD 文本。" }, 400);
   if (jd.length > 12_000) return json({ error: "单次输入不能超过 12,000 个字符。" }, 400);
+  if (!candidates.length) return json({ error: "未提供可匹配的人才摘要，请刷新页面后重试。" }, 400);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
@@ -253,9 +297,9 @@ async function handleDeepSeekJDAnalysis(request: Request, env: Env): Promise<Res
         messages: [
           {
             role: "system",
-            content: `你是 RE:LOOP 的 JD 解析器。只根据用户提供的 JD 判断目标岗位；不要编造职位信息、候选人事实或薪资。请只返回一个合法 JSON 对象，禁止 Markdown 和其他文字，格式为 {"jobTitle":"职位名称","summary":"不超过60字的岗位判断与筛选依据","roleTypes":["可选枚举值"]}。roleTypes 只能从以下映射的左侧枚举值中选择 1 到 4 个，按匹配程度排序：${roleTypeGuide}。若无法确定映射，返回空数组。`,
+            content: `你是 RE:LOOP 的 JD 解析器。只根据用户提供的 JD 与候选人摘要判断；不要编造职位信息、候选人事实或薪资。先看 JD 的责任范围与预期结果，再看技能；候选人匹配分应基于已提供证据，不要仅因职位名称、公司或学校加分。请只返回一个合法 JSON 对象，禁止 Markdown 和其他文字，格式为 {"jobTitle":"职位名称","summary":"不超过60字的岗位判断与筛选依据","roleTypes":["可选枚举值"],"matches":[{"id":"候选人ID","score":0,"degree":"高度匹配|较匹配|待确认","reason":"不超过40字的匹配依据或待确认点"}]}。roleTypes 只能从以下映射的左侧枚举值中选择 1 到 4 个，按匹配程度排序：${roleTypeGuide}。matches 必须覆盖每一个候选人 ID。若信息不足，降低分数并标记待确认。`,
           },
-          { role: "user", content: jd },
+          { role: "user", content: `JD：\n${jd}\n\n候选人摘要（仅可使用以下字段）：\n${JSON.stringify(candidates)}` },
         ],
       }),
       signal: controller.signal,
@@ -267,7 +311,7 @@ async function handleDeepSeekJDAnalysis(request: Request, env: Env): Promise<Res
 
     const payload = await deepSeekResponse.json() as DeepSeekResponse;
     const content = payload.choices?.[0]?.message?.content?.trim();
-    const result = content ? parseJDAnalysis(content) : null;
+    const result = content ? parseJDAnalysis(content, new Set(candidates.map((candidate) => candidate.id))) : null;
     if (!result) return json({ error: "DeepSeek 返回的岗位解析格式无效，请重试。" }, 502);
 
     return json(result);
