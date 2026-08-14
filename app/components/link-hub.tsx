@@ -1037,11 +1037,7 @@ export function DashboardPage() {
     <div className="dashboard-single-screen">
       <div className="dashboard-overview-zone">
         <div className="dashboard-compact-heading">
-          <PageHeading
-            eyebrow="2026 年 8 月 3 日 · 星期一"
-            title="近 7 天活跃人才"
-            description="先关联产品与岗位，再决定今天值得联系的对象。"
-          >
+          <PageHeading title="近 7 天活跃人才">
             <DirectGlassSegment
               className="dashboard-template-segment"
               value={template}
@@ -1099,14 +1095,12 @@ export function DashboardPage() {
             <small>{activeFilterLabel}</small>
             <strong>{filteredRecentTalents.length}</strong>
           </span>
-          <span className="today-active-change"><Signal size={13} />新信号</span>
-          <span className="today-active-detail">近 7 天内，{template === "activity" ? "按最近活跃排序" : "按岗位匹配排序"}</span>
           <span className="today-active-action">在人才库中继续处理 <ArrowUpRight size={14} /></span>
         </button>
       </div>
 
       <section className="recommend-section active-focus-section active-talent-stage" id="recent-talents">
-        <SectionHeader title={roleTypes.length ? "岗位类型匹配结果" : "最近活跃人才"} meta={roleTypes.length ? `近 7 天 · 已按 ${roleTypes.length} 个岗位类型分组` : `近 7 天 · ${template === "activity" ? "按活跃时间排序" : "按岗位匹配排序"} · 可上下滑动`}>
+        <SectionHeader title={roleTypes.length ? "岗位类型匹配结果" : "最近活跃人才"}>
           <div className="section-actions">
             <span className="live-pill"><i />持续更新</span>
             <button
@@ -1162,12 +1156,11 @@ export function DashboardPage() {
           <button className="dashboard-assistant-backdrop" type="button" aria-label="关闭 AI 解析 JD" onClick={() => setJdAssistantOpen(false)} />
           <section className="dashboard-jd-panel">
             <div className="dashboard-assistant-head">
-              <div><span><WandSparkles size={14} /></span><strong>输入 JD</strong><small>DeepSeek 将识别岗位类型，并基于候选人的岗位与经历摘要生成匹配分。</small></div>
+              <div><span><WandSparkles size={14} /></span><strong>输入 JD</strong></div>
               <button className="icon-button" type="button" onClick={() => setJdAssistantOpen(false)} aria-label="关闭 AI 解析 JD"><X size={17} /></button>
             </div>
-            <textarea value={jdInput} onChange={(event) => setJdInput(event.target.value)} placeholder="粘贴 JD，例如：负责企业级 AI Agent 产品规划与商业化落地，要求 5 年以上产品经验……" />
+            <textarea value={jdInput} onChange={(event) => setJdInput(event.target.value)} aria-label="JD 文本" />
             <div className="dashboard-assistant-actions">
-              <span className="dashboard-jd-hint">仅支持纯文本 · 同时会使用候选人的岗位与经历摘要进行匹配</span>
               <button className="primary-button" type="button" disabled={jdStatus === "loading" || !jdInput.trim()} onClick={analyzeJD}>{jdStatus === "loading" ? <LoaderCircle className="spin" size={15} /> : <WandSparkles size={15} />}{jdStatus === "loading" ? "解析中" : "解析 JD"}</button>
             </div>
             {jdError && <p className="dashboard-assistant-result is-error"><TriangleAlert size={14} />{jdError}</p>}
