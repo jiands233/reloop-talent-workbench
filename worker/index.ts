@@ -101,12 +101,12 @@ type JDMatch = {
   reason: string;
 };
 
-function resolveDeepSeekApiKey(value: unknown, env: Env): string | null {
+function resolveDeepSeekApiKey(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) {
     const apiKey = value.trim();
     return apiKey.length <= 512 ? apiKey : null;
   }
-  return env.DEEPSEEK_API_KEY?.trim() || null;
+  return null;
 }
 
 function json(data: unknown, status = 200): Response {
@@ -133,9 +133,9 @@ async function handleDeepSeekAssistant(request: Request, env: Env): Promise<Resp
     return json({ error: "请求内容无法读取。" }, 400);
   }
 
-  const deepSeekApiKey = resolveDeepSeekApiKey(requestApiKey, env);
+  const deepSeekApiKey = resolveDeepSeekApiKey(requestApiKey);
   if (!deepSeekApiKey) {
-    return json({ error: "尚未配置 DeepSeek API Key。请前往「设置 → AI 设置」填写后重试。" }, 503);
+    return json({ error: "请前往「设置 → AI 设置」输入本次使用的 DeepSeek API Key 后重试。" }, 503);
   }
 
   if (!instruction) {
@@ -255,9 +255,9 @@ async function handleDeepSeekJDAnalysis(request: Request, env: Env): Promise<Res
     return json({ error: "请求内容无法读取。" }, 400);
   }
 
-  const deepSeekApiKey = resolveDeepSeekApiKey(requestApiKey, env);
+  const deepSeekApiKey = resolveDeepSeekApiKey(requestApiKey);
   if (!deepSeekApiKey) {
-    return json({ error: "尚未配置 DeepSeek API Key。请前往「设置 → AI 设置」填写后重试。" }, 503);
+    return json({ error: "请前往「设置 → AI 设置」输入本次使用的 DeepSeek API Key 后重试。" }, 503);
   }
 
   if (!jd) return json({ error: "请先粘贴 JD 文本。" }, 400);

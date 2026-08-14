@@ -68,16 +68,14 @@ import { DirectGlassSegment } from "./direct-glass-segment";
 
 const FOLLOWED_TALENT_STORAGE_KEY = "reloop-followed-talent-ids";
 const FOLLOWED_TALENT_EVENT = "reloop-followed-talents-changed";
-const DEEPSEEK_API_KEY_STORAGE_KEY = "reloop-deepseek-api-key";
+let deepSeekApiKeyForCurrentSession = "";
 
-function readDeepSeekApiKey(): string {
-  if (typeof window === "undefined") return "";
-  return window.localStorage.getItem(DEEPSEEK_API_KEY_STORAGE_KEY)?.trim() ?? "";
+function readDeepSeekApiKeyForCurrentSession(): string {
+  return deepSeekApiKeyForCurrentSession;
 }
 
-function maskApiKey(apiKey: string): string {
-  if (apiKey.length <= 8) return "已保存";
-  return `${apiKey.slice(0, 3)}••••${apiKey.slice(-4)}`;
+function setDeepSeekApiKeyForCurrentSession(apiKey: string) {
+  deepSeekApiKeyForCurrentSession = apiKey.trim();
 }
 const defaultFollowedTalentIds = ["zhang-wei", "lin-xia", "chen-mo", "wang-chen"];
 
@@ -940,7 +938,7 @@ export function DashboardPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           jd,
-          apiKey: readDeepSeekApiKey() || undefined,
+          apiKey: readDeepSeekApiKeyForCurrentSession() || undefined,
           candidates: talents.map(({ id, role, matchRole, experience, industry, city }) => ({ id, role, matchRole, experience, industry, city })),
         }),
       });
@@ -1216,27 +1214,27 @@ export function DashboardPage() {
 export function SettingsPage() {
   const router = useRouter();
   const [apiKeyInput, setApiKeyInput] = useState("");
-  const [storedApiKey, setStoredApiKey] = useState(readDeepSeekApiKey);
+  const [hasSessionApiKey, setHasSessionApiKey] = useState(() => Boolean(readDeepSeekApiKeyForCurrentSession()));
   const [showApiKey, setShowApiKey] = useState(false);
   const [notice, setNotice] = useState("");
 
-  const saveApiKey = () => {
+  const enableApiKeyForCurrentSession = () => {
     const apiKey = apiKeyInput.trim();
     if (apiKey.length < 10) {
       setNotice("请输入有效的 DeepSeek API Key。");
       return;
     }
-    window.localStorage.setItem(DEEPSEEK_API_KEY_STORAGE_KEY, apiKey);
-    setStoredApiKey(apiKey);
+    setDeepSeekApiKeyForCurrentSession(apiKey);
+    setHasSessionApiKey(true);
     setApiKeyInput("");
-    setNotice("已保存到当前浏览器，输入 JD 后即可生成匹配分。");
+    setNotice("已启用，仅在本次打开页面期间有效，不会保存到设备。");
   };
 
   const clearApiKey = () => {
-    window.localStorage.removeItem(DEEPSEEK_API_KEY_STORAGE_KEY);
-    setStoredApiKey("");
+    setDeepSeekApiKeyForCurrentSession("");
+    setHasSessionApiKey(false);
     setApiKeyInput("");
-    setNotice("已从当前浏览器移除 DeepSeek API Key。");
+    setNotice("本次会话的 DeepSeek API Key 已清除。");
   };
 
   return (
@@ -1260,24 +1258,24 @@ export function SettingsPage() {
               value={apiKeyInput}
               maxLength={512}
               onChange={(event) => { setApiKeyInput(event.target.value); setNotice(""); }}
-              placeholder={storedApiKey ? `已配置：${maskApiKey(storedApiKey)}` : "sk-..."}
+              placeholder="sk-..."
               autoComplete="off"
               spellCheck={false}
             />
             <button type="button" onClick={() => setShowApiKey((current) => !current)}>{showApiKey ? "隐藏" : "显示"}</button>
           </div>
           <div className="settings-key-actions">
-            <button className="primary-button" type="button" onClick={saveApiKey}><ShieldCheck size={15} />保存并启用</button>
-            {storedApiKey && <button className="settings-clear-key" type="button" onClick={clearApiKey}>移除此 Key</button>}
+            <button className="primary-button" type="button" onClick={enableApiKeyForCurrentSession}><ShieldCheck size={15} />仅本次启用</button>
+            {hasSessionApiKey && <button className="settings-clear-key" type="button" onClick={clearApiKey}>清除本次 Key</button>}
           </div>
           {notice && <p className={`settings-notice ${notice.startsWith("请输入") ? "is-error" : ""}`}><Check size={14} />{notice}</p>}
         </div>
         <aside className="settings-security-note">
           <span><ShieldCheck size={16} />密钥使用方式</span>
           <ol>
-            <li>Key 只保存在当前浏览器的本地存储，不写入人才库或数据库。</li>
+            <li>Key 仅保存在当前打开页面的内存中；刷新、关闭页面或清除后都会失效，不写入浏览器存储、人才库或数据库。</li>
             <li>仅在你点击解析 JD 时，Key、JD 和候选人的岗位与经历摘要会随当次请求传给服务端并转发至 DeepSeek。</li>
-            <li>服务端不会持久化或展示你的 Key；移除后，本浏览器将不再使用它。</li>
+            <li>服务端不会持久化或展示你的 Key；清除后，本次页面将不再使用它。</li>
           </ol>
         </aside>
       </section>
