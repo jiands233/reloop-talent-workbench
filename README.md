@@ -1,3 +1,11 @@
+> ⚠️ **本仓库已废弃 / DEPRECATED**
+>
+> 该仓库代码已于 2026-08-18 合并至统一主仓 **[why20040822/Reloop](https://github.com/why20040822/Reloop)**。
+> 请勿在此仓库继续开发或提交，所有后续工作请前往主仓。
+> This repository is **deprecated**. Its code has been consolidated into https://github.com/why20040822/Reloop
+
+---
+
 # vinext-starter
 
 A clean full-stack starter running on
