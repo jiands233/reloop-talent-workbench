@@ -26,6 +26,9 @@ dist/
 *.swp
 .DS_Store
 
+# Node/Vite local dependencies and cache
+node_modules/
+
 # 日志 / 本地缓存
 *.log
 logs/

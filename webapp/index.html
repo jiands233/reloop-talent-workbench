@@ -1,39 +1,14 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Reloop 触达工作台</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body>
-  <main class="app-shell">
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-head">
-        <a class="brand" href="#/" aria-label="RE:LOOP 首页"><span class="brand-mark">R</span><strong>RE:LOOP</strong></a>
-        <button class="icon-button" id="collapseSidebar" aria-label="收起侧栏">‹</button>
-      </div>
-      <button class="workspace-switch" type="button"><span class="workspace-logo">R</span><span><strong>RE:LOOP Talent Team</strong><small>企业工作区</small></span><b>⌄</b></button>
-      <nav class="main-nav" id="sidebarNav" aria-label="主导航"></nav>
-      <div class="sidebar-spacer"></div>
-      <button class="data-health" type="button" data-hash="#/settings"><span><i></i><span><b>数据连接已就绪</b><small>同源 API · 实时同步</small></span></span><b>›</b></button>
-      <div class="sidebar-bottom"><button type="button" data-hash="#/settings">⚙ 设置</button><button type="button" id="profileButton">◉ <span>我的账户</span></button></div>
-    </aside>
-    <section class="main-stage">
-      <header class="topbar">
-        <div class="topbar-left"><span class="section-crumb">RE:LOOP</span><b>›</b><strong id="sectionTitle">总览</strong></div>
-        <div class="topbar-actions"><button class="global-search" id="globalSearch" type="button">⌕ <span>搜索人才、公司或职位…</span><kbd>⌘ K</kbd></button><button class="icon-button" id="themeToggle" type="button" aria-label="切换显示模式">◐</button><button class="top-add-button" type="button" data-hash="#/positions">＋ 添加岗位</button></div>
-      </header>
-      <section class="page-content"><section class="frame" id="view" aria-live="polite"></section></section>
-    </section>
-  </main>
-  <nav class="tabs" id="tabs" aria-label="导航"></nav>
-
-  <script type="module" src="./data/mock.js"></script>
-  <script type="module" src="./data/provider.js"></script>
-  <script type="module" src="./app.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f7fb" />
+    <title>RE:LOOP Talent Workbench</title>
+    <script type="module" crossorigin src="./assets/index-DH1JxnWF.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DiCFnbmp.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>
