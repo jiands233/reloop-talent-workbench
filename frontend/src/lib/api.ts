@@ -34,6 +34,7 @@ type Auth = { token: string; user: { user_id: string; display_name: string } };
 const CFG_KEY = "reloop.cfg";
 const AUTH_KEY = "reloop.auth";
 const defaultConfig: Config = { mode: "live", apiBase: "", ownerId: "ou_ff894386d0ca340dcc2f7bdc53c57a81", locale: "zh-CN" };
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
 
 export const config = {
   read(): Config { try { return { ...defaultConfig, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") }; } catch { return defaultConfig; } },
@@ -44,10 +45,10 @@ export const config = {
 };
 
 const seedTalents: Talent[] = [
-  { id: 1, name: "张韵", base_location: "上海", company: "字节跳动", position: "商业分析师", work_years: 8, education: "复旦大学", skills: ["商业分析", "增长", "SQL"], value_score: .86, tendency_score: .78, tags: ["高活跃", "消费互联网"] },
-  { id: 2, name: "李哲", base_location: "深圳", company: "腾讯", position: "数据产品经理", work_years: 7, education: "中山大学", skills: ["数据策略", "A/B Test"], value_score: .82, tendency_score: .74, tags: ["待联系"] },
-  { id: 3, name: "周青", base_location: "杭州", company: "阿里云", position: "解决方案架构师", work_years: 10, education: "浙江大学", skills: ["云计算", "AI 平台"], value_score: .88, tendency_score: .71, tags: ["技术型"] },
-  { id: 4, name: "陈默", base_location: "北京", company: "美团", position: "策略运营", work_years: 6, education: "北京大学", skills: ["策略", "用户研究"], value_score: .79, tendency_score: .68, tags: ["近期活跃"] },
+  { id: 1, name: "张韵", base_location: "上海", company: "字节跳动", position: "商业分析师", work_years: 8, education: "复旦大学", skills: ["商业分析", "增长", "SQL"], value_score: .86, tendency_score: .78, last_active_at: hoursAgo(1), tags: ["高活跃", "消费互联网"] },
+  { id: 2, name: "李哲", base_location: "深圳", company: "腾讯", position: "数据产品经理", work_years: 7, education: "中山大学", skills: ["数据策略", "A/B Test"], value_score: .82, tendency_score: .74, last_active_at: hoursAgo(3), tags: ["待联系"] },
+  { id: 3, name: "周青", base_location: "杭州", company: "阿里云", position: "解决方案架构师", work_years: 10, education: "浙江大学", skills: ["云计算", "AI 平台"], value_score: .88, tendency_score: .71, last_active_at: hoursAgo(8), tags: ["技术型"] },
+  { id: 4, name: "陈默", base_location: "北京", company: "美团", position: "策略运营", work_years: 6, education: "北京大学", skills: ["策略", "用户研究"], value_score: .79, tendency_score: .68, last_active_at: hoursAgo(26), tags: ["近期活跃"] },
 ];
 let mockPositions: Position[] = [{ id: 1, position_name: "商业分析师", jd_text: "负责业务分析、增长策略与经营复盘", is_active: true }, { id: 2, position_name: "HRBP", jd_text: "支持业务组织发展与人才策略", is_active: true }];
 let mockFeedback = new Map<number, Recommendation["status"]>();

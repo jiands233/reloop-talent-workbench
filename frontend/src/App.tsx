@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Bell, BriefcaseBusiness, ChevronDown, ChevronRight, CircleHelp, Database, FileText, Filter, FolderOpen, KeyRound, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sparkles, Sun, UsersRound, X, Zap } from "lucide-react";
-import { api, config, type Breakdown, type CurrentUser, type Position, type Recommendation, type SyncStatus, type Talent } from "./lib/api";
+import { ArrowUpRight, Bell, BriefcaseBusiness, ChevronDown, ChevronRight, CircleHelp, Database, Filter, LayoutDashboard, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun, UsersRound, X, Zap } from "lucide-react";
+import { api, config, type CurrentUser, type Position, type Recommendation, type SyncStatus, type Talent } from "./lib/api";
 import { DirectGlassSegment } from "./components/DirectGlassSegment";
 
 const nav = [
@@ -10,7 +10,6 @@ const nav = [
   { to: "/positions", label: "在招岗位", icon: BriefcaseBusiness },
   { to: "/settings", label: "数据连接", icon: Database },
 ];
-const breakdownLabels: Record<keyof Breakdown, string> = { activity: "活跃度", match: "岗位匹配", value: "人才价值", relationship: "历史关系", tendency: "求职可能" };
 const number = (value?: number | null) => value == null ? "—" : value.toFixed(2);
 
 function App() { return <Routes><Route path="/auth/callback" element={<AuthCallback />} /><Route path="*" element={<Workbench />} /></Routes>; }
@@ -51,20 +50,51 @@ function IconButton({ label, onClick, children }: { label: string; onClick?: () 
 function PageHeading({ title, children }: { title: string; children?: ReactNode }) { return <div className="page-heading"><div><h1>{title}</h1><p>优先处理真实数据支持的招聘决策。</p></div><div className="page-heading-actions">{children}</div></div>; }
 function apiError(error: unknown) { return error instanceof Error ? error.message : "请求未完成，请稍后重试。"; }
 
-function Dashboard() {
-  const [positions, setPositions] = useState<Position[]>([]); const [selected, setSelected] = useState(""); const [result, setResult] = useState<{ top_n: Recommendation[]; total_pool: number; shortlisted: number; computing?: boolean; phase?: string; cached?: boolean } | null>(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(true);
-  const load = async (positionName?: string) => { setLoading(true); setError(""); try { const ps = await api.listPositions(); setPositions(ps); const active = positionName || selected || ps[0]?.position_name; if (!active) { setResult(null); return; } setSelected(active); const response = await api.recommend(active); setResult(response); if (response.computing || response.phase === "preview") { const poll = async () => { const next = await api.recommendationResult(active); if (next.status === "done" && next.top_n) setResult(next as typeof response); else if (next.status === "running") setTimeout(() => void poll(), 2500); }; setTimeout(() => void poll(), 2500); } } catch (reason) { setError(apiError(reason)); } finally { setLoading(false); } };
-  useEffect(() => { void load(); }, []);
-  const pending = result?.top_n.filter((item) => (item.status || "pending") === "pending").length || 0;
-  return <div className="dashboard-page"><PageHeading title="今日最该联系谁"><DirectGlassSegment value={result?.cached ? "cached" : "live"} options={[{ value: "live", label: "实时推荐" }, { value: "cached", label: "缓存结果", disabled: !result?.cached }]} onChange={() => void load(selected)} ariaLabel="推荐结果模式" /><button className="secondary-button" onClick={() => void load(selected)}><Sparkles size={15} />刷新推荐</button></PageHeading>
-    {error && <Notice tone="error">{error}</Notice>}{loading && <Loading />}{!loading && !result && <Empty text="请先在“在招岗位”中设定岗位，再触发推荐。" />}{result && <><div className="dashboard-selected-role"><Zap size={17} /><span><small>当前岗位</small><strong>{selected}</strong></span>{result.computing && <em>正在精算</em>}{result.cached && <em>缓存命中</em>}</div><div className="position-chips">{positions.map((position) => <button key={position.id} className={position.position_name === selected ? "active" : ""} onClick={() => void load(position.position_name)}>{position.position_name}</button>)}</div><div className="metric-grid"><Metric label="人才池" value={result.total_pool} /><Metric label="入围" value={result.shortlisted} /><Metric label="待确认" value={pending} /></div><div className="result-panel"><div className="result-columns"><span>人才</span><span>工作经历</span><span>学历</span><span>联系理由</span><span>优先级</span></div>{result.top_n.map((item, index) => <RecommendationRow item={item} index={index} key={item.talent_id} onFeedback={async (action) => { await api.feedback(item.talent_id, action); void load(selected); }} />)}</div></>}</div>;
+type DashboardMode = "activity" | "match";
+type DashboardRow = { talent: Talent; score?: number | null; signal: string; activeAt?: string | null };
+
+function relativeActivity(value?: string | null) {
+  if (!value) return "近期";
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60000));
+  if (minutes < 60) return `${Math.max(minutes, 1)} 分钟前`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} 小时前`;
+  if (minutes < 10080) return `${Math.floor(minutes / 1440)} 天前`;
+  return "较早前";
 }
 
-function Metric({ label, value }: { label: string; value: number }) { return <div className="metric-card"><span>{label}</span><strong>{value}</strong></div>; }
-function RecommendationRow({ item, index, onFeedback }: { item: Recommendation; index: number; onFeedback: (action: "confirm" | "reject" | "correct") => Promise<void> }) { const breakdown = item.score_breakdown || {}; return <details className="recommendation-row" open={index === 0}><summary><span className="rank">{String(item.rank).padStart(2, "0")}</span><span className="person"><span className="avatar avatar-lg">{item.name.slice(0, 1)}</span><span><strong>{item.name}</strong><em>{item.base_location || ""}</em><small>{item.company || "—"} · {item.position || "—"}</small></span></span><span>{item.work_years ? `${item.work_years} 年经验` : "—"}</span><span>{item.education || "—"}</span><span className="reason">{item.contact_reason || "暂无说明"}</span><Score value={item.score} /></summary><div className="recommendation-detail"><div className="radar-card"><Radar values={breakdown} /></div><div><strong>为什么排这里</strong><p>{item.contact_reason || "综合岗位匹配、活跃度与关系信号排序。"}</p><FactorBars values={breakdown} /><div className="row-actions"><button className="primary-button" onClick={() => void onFeedback("confirm")}>去联系</button><button className="secondary-button" onClick={() => void onFeedback("reject")}>跳过</button><button className="secondary-button" onClick={() => void onFeedback("correct")}>修正</button></div></div></div></details>; }
-function Score({ value }: { value: number }) { return <span className="score-circle" style={{ "--score": `${Math.round(value * 100)}%` } as CSSProperties}>{number(value)}</span>; }
-function Radar({ values }: { values: Partial<Breakdown> }) { const keys = Object.keys(breakdownLabels) as (keyof Breakdown)[]; const point = (key: keyof Breakdown, index: number, scale: number) => { const angle = -Math.PI / 2 + index * Math.PI * 2 / 5; const value = Math.max(.08, Math.min(1, values[key] || 0)) * scale; return `${50 + Math.cos(angle) * 40 * value},${50 + Math.sin(angle) * 40 * value}`; }; return <svg className="radar" viewBox="0 0 100 100" aria-label="五因子雷达图"><polygon points={keys.map((key, index) => point(key, index, 1)).join(" ")} fill="rgba(0,102,204,.12)" stroke="#0066cc" strokeWidth="2" />{keys.map((key, index) => <circle key={key} cx={point(key,index,1).split(",")[0]} cy={point(key,index,1).split(",")[1]} r="2" fill="#0066cc" />)}</svg>; }
-function FactorBars({ values }: { values: Partial<Breakdown> }) { return <div className="factor-bars">{(Object.keys(breakdownLabels) as (keyof Breakdown)[]).map((key) => <div key={key}><span>{breakdownLabels[key]}</span><i><b style={{ width: `${Math.round((values[key] || 0) * 100)}%` }} /></i><em>{number(values[key])}</em></div>)}</div>; }
+function Dashboard() {
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<DashboardMode>("activity");
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [selectedPosition, setSelectedPosition] = useState("");
+  const [talents, setTalents] = useState<Talent[]>([]);
+  const [matches, setMatches] = useState<Recommendation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => { void (async () => { try { const [nextTalents, nextPositions] = await Promise.all([api.listTalents(), api.listPositions()]); setTalents(nextTalents); setPositions(nextPositions); setSelectedPosition((current) => current || nextPositions[0]?.position_name || ""); } catch (reason) { setError(apiError(reason)); } finally { setLoading(false); } })(); }, []);
+  useEffect(() => { if (mode !== "match" || !selectedPosition) return; let active = true; const loadMatches = async () => { setLoading(true); setError(""); try { const first = await api.recommend(selectedPosition); if (!active) return; setMatches(first.top_n || []); if (first.computing || first.phase === "preview") { const poll = async () => { const next = await api.recommendationResult(selectedPosition); if (!active) return; if (next.status === "done" && next.top_n) setMatches(next.top_n); else if (next.status === "running") setTimeout(() => void poll(), 2500); }; setTimeout(() => void poll(), 2500); } } catch (reason) { if (active) setError(apiError(reason)); } finally { if (active) setLoading(false); } }; void loadMatches(); return () => { active = false; }; }, [mode, selectedPosition]);
+
+  const rows = useMemo<DashboardRow[]>(() => {
+    if (mode === "match") {
+      const byId = new Map(talents.map((talent) => [talent.id, talent]));
+      return matches.map((match) => ({ talent: byId.get(match.talent_id) || { id: match.talent_id, name: match.name, company: match.company, position: match.position, base_location: match.base_location, work_years: match.work_years, education: match.education }, score: match.score, signal: match.contact_reason || "综合岗位匹配与近期行为信号，建议进一步查看。", activeAt: byId.get(match.talent_id)?.last_active_at }));
+    }
+    return [...talents].sort((a, b) => (b.last_active_at || "").localeCompare(a.last_active_at || "")).map((talent) => ({ talent, score: talent.value_score, signal: talent.last_active_at ? `最近 ${relativeActivity(talent.last_active_at)} 有活跃信号` : "已进入人才库，建议查看完整资料。", activeAt: talent.last_active_at }));
+  }, [matches, mode, talents]);
+
+  const sectionTitle = mode === "match" ? `${selectedPosition || "岗位"}匹配人才` : "最近活跃人才";
+  return <div className="dashboard-single-screen">
+    <div className="dashboard-overview-zone"><div className="dashboard-compact-heading"><PageHeading title="近 7 天活跃人才"><DirectGlassSegment className="dashboard-template-segment" value={mode} options={[{ value: "activity", label: "活跃优先" }, { value: "match", label: "岗位匹配" }]} onChange={(value) => setMode(value as DashboardMode)} ariaLabel="选择人才展示方式" />{mode === "match" && <label className="dashboard-position-select">岗位<select value={selectedPosition} onChange={(event) => setSelectedPosition(event.target.value)}>{positions.map((position) => <option key={position.id} value={position.position_name}>{position.position_name}</option>)}</select></label>}</PageHeading></div>
+      <button className="today-active-highlight" onClick={() => navigate("/talents")}><span className="today-active-icon"><Zap size={17} /></span><span className="today-active-copy"><small>{mode === "match" ? "当前岗位匹配" : "近 7 天活跃人才"}</small><strong>{rows.length}</strong></span><span className="today-active-action">在人才库中继续处理 <ArrowUpRight size={14} /></span></button>
+    </div>
+    {error && <Notice tone="error">{error}</Notice>}
+    <section className="recommend-section active-focus-section active-talent-stage"><div className="section-header"><div><h2>{sectionTitle}</h2></div><div className="section-actions"><span className="live-pill"><i />{config.read().mode === "mock" ? "样本数据" : "实时数据"}</span><button className="text-button" onClick={() => navigate("/talents")}>查看全部 <ArrowUpRight size={14} /></button></div></div>
+      <div className="active-talent-columns" aria-hidden="true"><span>人才</span><span className="active-column-person">人才</span><span>工作经历</span><span>毕业院校</span><span>最新动态</span><span className="active-column-score">{mode === "match" ? "匹配度" : "活跃度"}</span><span>最近活跃</span><span /></div>
+      {loading ? <Loading /> : rows.length === 0 ? <Empty text={mode === "match" ? "该岗位暂未返回匹配人才。" : "近 7 天暂无活跃人才。"} /> : <div className="active-talent-viewport" role="region" aria-label={`${sectionTitle}，可上下滚动查看更多`} tabIndex={0}><div className="active-talent-track">{rows.map((row, index) => <button className="active-talent-row" key={row.talent.id} onClick={() => navigate(`/talent/${row.talent.id}`)}><span className="active-talent-rank">{String(index + 1).padStart(2, "0")}</span><span className="active-talent-person"><span className="avatar avatar-lg">{row.talent.name.slice(0, 1)}</span><span><span><strong>{row.talent.name}</strong><em>{row.talent.base_location || ""}</em></span><small>{row.talent.company || "—"} · {row.talent.position || "—"}</small></span></span><span className="active-talent-experience"><small>工作经历</small><strong>{row.talent.work_years ? `${row.talent.work_years} 年 · ${row.talent.company || ""}` : "待补充"}</strong></span><span className="active-talent-school"><small>毕业院校</small><strong>{row.talent.education || "待补充"}</strong></span><span className="active-talent-signal"><small>最新动态</small><strong>{row.signal}</strong></span><span className="active-talent-score"><strong>{row.score == null ? "—" : Math.round(row.score * 100)}</strong><small>{mode === "match" ? "匹配分" : "价值分"}</small></span><span className="active-talent-time"><i /><strong>{relativeActivity(row.activeAt)}活跃</strong><small>近 7 天内</small></span><ChevronRight className="active-talent-open" size={16} /></button>)}</div></div>}
+    </section>
+  </div>;
+}
 
 function TalentList() { const [keyword, setKeyword] = useState(""); const [talents, setTalents] = useState<Talent[]>([]); const [error, setError] = useState(""); const load = async (next = keyword) => { try { setError(""); setTalents(await api.listTalents(next)); } catch (reason) { setError(apiError(reason)); } }; useEffect(() => { void load(""); }, []); return <div><PageHeading title="人才库"><button className="secondary-button"><Filter size={15} />筛选</button></PageHeading>{error && <Notice tone="error">{error}</Notice>}<form className="talent-toolbar" onSubmit={(event) => { event.preventDefault(); void load(); }}><Search size={17} /><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="搜索人才、公司或职位…" /><button className="primary-button">搜索</button></form><div className="talent-table"><div className="talent-columns"><span>人才</span><span>当前公司 / 职位</span><span>核心技能</span><span>价值分</span></div>{talents.map((talent) => <Link className="talent-row" key={talent.id} to={`/talent/${talent.id}`}><span className="person"><span className="avatar">{talent.name.slice(0,1)}</span><span><strong>{talent.name}</strong><small>{talent.base_location || "—"} · {talent.work_years || "—"} 年</small></span></span><span>{talent.company || "—"}<small>{talent.position || ""}</small></span><span className="tags">{(talent.skills || []).slice(0,3).map((skill) => <i key={skill}>{skill}</i>)}</span><strong>{number(talent.value_score)}</strong></Link>)}</div></div>; }
 
