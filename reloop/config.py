@@ -1,0 +1,161 @@
+"""统一配置: 从环境变量/.env 读取, 全局单例。
+
+仅保留三个外部接口:
+  1. TTC 私域人才库 (数据源)
+  2. 大模型 (OpenAI 兼容通用接口)
+  3. RDS MySQL (唯一数据库)
+
+所有变量使用 BRAINX_ 前缀。使用: from reloop.config import settings
+"""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_prefix="BRAINX_",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # ---------- 应用 ----------
+    app_name: str = "Reloop"
+    app_env: str = "dev"
+    app_host: str = "0.0.0.0"
+    app_port: int = 8000
+    app_log_level: str = "INFO"
+    # 允许跨域的前端来源, 逗号分隔; "*" = 全部放通(开发期默认)。
+    # 生产收紧示例: BRAINX_CORS_ALLOW_ORIGINS=https://your-frontend.example.com
+    cors_allow_origins: str = "*"
+    # 是否允许未知 X-Owner-User-Id 自动注册用户。
+    # 开发期 True(联调方便); 生产设 False -> 未注册用户返回 401, 防止任填任进(无鉴权)。
+    auth_auto_register: bool = True
+
+    # ---------- 前端静态托管（前后端合并单进程部署） ----------
+    serve_webapp: bool = True      # True=后端直接伺服 webapp/ 静态前端, 一条命令起前后端
+    webapp_dir: str = ""           # 留空=自动取项目根目录下的 webapp/; 也可填绝对路径覆盖
+
+    # ---------- RDS MySQL (唯一数据库) ----------
+    mysql_host: str = "127.0.0.1"
+    mysql_port: int = 3306
+    mysql_user: str = "hayden"
+    mysql_password: str = "Haydenmia2026"
+    mysql_database: str = "reloop"
+    mysql_pool_size: int = 10
+    mysql_charset: str = "utf8mb4"
+    # 测试/本地调试可覆盖为 sqlite (如 sqlite:///./test.db); 留空则用上面的 MySQL
+    database_url: str = ""
+
+    # ---------- 大模型 (OpenAI 兼容通用接口) ----------
+    # DashScope 示例: https://dashscope.aliyuncs.com/compatible-mode/v1
+    llm_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    llm_api_key: str = ""
+    llm_model: str = "qwen-plus"
+    llm_embedding_model: str = "text-embedding-v3"
+    llm_timeout: int = 30
+
+    # ---------- 飞书扫码登录 ----------
+    # 自建飞书应用凭证(开放平台-凭证与基础信息)。未配置时 /auth/feishu/* 返回未启用。
+    feishu_app_id: str = ""
+    feishu_app_secret: str = ""
+    # 登录态会话签名密钥: 留空自动用飞书 App Secret 兜底, 再兜底固定串(仅开发)。
+    auth_session_secret: str = ""
+    # 登录态有效期(小时), 默认 7 天
+    auth_session_ttl_hours: int = 168
+
+    # ---------- TTC 私域人才库 (数据源) ----------
+    # 真实接口(2026-08-21 用真实 Token 实测通过): gateway.ttcadvisory.com
+    #   GET {base}{api_path}/{space_id}/talents?page=&page_size=  -> 200 {code,data:{list,total}}
+    # 旧默认 app.ttcadvisory.com/api/talents/... 返回 404(人才库恒为 0 的根因), 已废弃。
+    ttc_talent_base_url: str = "https://gateway.ttcadvisory.com"
+    ttc_talent_space_id: str = "U2034543869059211264"
+    # 站点需飞书登录, 抓取接口需带登录态; 填写后 client 才会真正拉取
+    ttc_talent_auth_token: str = ""
+    # 列表接口路径(按站点真实 XHR 补全)
+    ttc_talent_api_path: str = "/api/private-talent/v1/all-talents"
+
+    # ---------- 登录态自动抓取 (扫码自动绑定 auto_login / capture 用) ----------
+    # storageState 加密存储路径(相对项目根); 文件加密 + .gitignore 挡住, 不进仓库
+    auth_vault_path: str = ".auth/ttc_state.enc"
+    # 加密密钥(Fernet), 只从 .env 的 BRAINX_AUTH_VAULT_KEY 注入
+    auth_vault_key: str = ""
+    # 登录入口页(Playwright 打开此页; 仅用于登录, 空间 ID 从 Token CustomData 解析)
+    auth_login_url: str = "https://app.ttcadvisory.com/app/private-talent/talents/all-talents/U2034543869059211264"
+    # 登录成功判定关键词(capture CLI 用; auto_login 走 Token 抓取不依赖它)
+    auth_login_done_marker: str = "login"
+    # 从 storageState/localStorage 提取 token 的键名候选
+    auth_token_ls_keys: str = "access_token,token,authorization,Authorization"
+
+    # ---------- 推荐结果缓存(性能核心) ----------
+    # 同一(owner+岗位+JD+数据版本)命中缓存直接返回最终结果, 不再重算。
+    # 单位秒, 默认 7 天; 人才库/互动变化会自动失效(池版本号变化)。
+    recommend_cache_ttl: int = 7 * 24 * 3600
+    # 后台精算超过该秒数仍 running 视为僵死任务, 允许重新触发。默认 15 分钟。
+    recommend_run_stale_seconds: int = 900
+
+    # ---------- 评分权重 (加权乘法模型) ----------
+    score_w_activity: float = 0.3
+    score_w_match: float = 0.4
+    score_w_value: float = 0.15
+    score_w_relation: float = 0.1
+    score_w_tendency: float = 0.05
+    # 噪声阈值: 综合分低于此值视为噪声剔除。match 改用 max(0,cos) 后分数体系更贴近真实
+    # (不再虚高), 阈值相应下调到 0.1; 过高会误杀正常候选人, 过低则放进 match≈0 的真不匹配者。
+    score_noise_threshold: float = 0.1
+    recommend_top_n: int = 10
+    activity_decay: float = 0.1
+    # 活跃度 v2: 绝对分(最近事件新近度)在混合归一化中的占比, 其余给批内相对分
+    activity_absolute_weight: float = 0.4
+
+    # ---------- 派生 ----------
+    @property
+    def auth_secret(self) -> str:
+        """登录态签名密钥: 显式配置 > 飞书 App Secret > 开发兜底。"""
+        if self.auth_session_secret:
+            return self.auth_session_secret
+        if self.feishu_app_secret:
+            return self.feishu_app_secret
+        return "reloop-dev-secret"
+
+    @property
+    def feishu_enabled(self) -> bool:
+        return bool(self.feishu_app_id and self.feishu_app_secret)
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """把逗号分隔的来源解析成列表; "*" 单独返回 ["*"]。"""
+        raw = (self.cors_allow_origins or "").strip()
+        if raw in ("", "*"):
+            return ["*"]
+        return [o.strip() for o in raw.split(",") if o.strip()]
+
+    @property
+    def webapp_path(self) -> Path:
+        """前端静态目录的绝对路径(serve_webapp 用)。"""
+        if self.webapp_dir:
+            return Path(self.webapp_dir).resolve()
+        return Path(__file__).resolve().parent.parent / "webapp"
+
+    @property
+    def sync_dsn(self) -> str:
+        """实际使用的数据库 DSN (database_url 优先, 便于测试切 SQLite)。"""
+        if self.database_url:
+            return self.database_url
+        return (
+            f"mysql+pymysql://{self.mysql_user}:{self.mysql_password}"
+            f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}"
+            f"?charset={self.mysql_charset}"
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
