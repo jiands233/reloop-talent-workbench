@@ -138,6 +138,88 @@ export type Talent = {
   color: string;
 };
 
+function relativeTime(iso?: string): string {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return String(iso);
+  const diff = Date.now() - t;
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "刚刚";
+  if (min < 60) return min + " 分钟前";
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + " 小时前";
+  const day = Math.floor(hr / 24);
+  if (day < 30) return day + " 天前";
+  return new Date(t).toLocaleDateString("zh-CN");
+}
+
+const TALENT_COLORS = ["indigo", "cyan", "violet", "amber", "rose", "emerald", "sky", "fuchsia"];
+function hashString(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+// 将后端 public_candidate_row 映射为前端 Talent 展示模型
+function rowToTalent(row: Record<string, any>): Talent {
+  const name = row?.name || "未知候选人";
+  const id = String(
+    row?.id ?? row?.fingerprint ?? (typeof crypto !== "undefined" ? crypto.randomUUID() : Math.random().toString(36).slice(2)),
+  );
+  const score = Number(row?.quality_score ?? row?.score ?? 0) || 0;
+  const city = row?.current_location || row?.location || "";
+  const company = row?.current_company || "";
+  const role = row?.current_role || "";
+  const school = row?.undergraduate_school || "";
+  const matchRole = row?.opportunity_intent || role || "";
+  let experience = "";
+  try {
+    const exp = typeof row?.experiences === "string" ? JSON.parse(row.experiences) : row?.experiences;
+    if (Array.isArray(exp)) {
+      experience = exp.map((e: any) => e?.company || e?.title || "").filter(Boolean).join(" → ");
+    }
+  } catch {
+    experience = "";
+  }
+  return {
+    id,
+    name,
+    initials: name.slice(0, 1),
+    age: 0,
+    company,
+    role,
+    experience,
+    school,
+    matchRole,
+    score,
+    updated: relativeTime(row?.updated_at || row?.collected_at),
+    login: row?.collected_at ? "收录 " + relativeTime(row.collected_at) : "",
+    level: score >= 90 ? "S" : score >= 80 ? "A" : "B",
+    city,
+    industry: "",
+    color: TALENT_COLORS[hashString(id) % TALENT_COLORS.length],
+  };
+}
+
+const DEFAULT_ACTIVITY = { latestSignal: "", activeTime: "", followStatus: "待跟进" as const, activeRank: 99 };
+function activityDetailFor(id: string) {
+  return talentActivityDetails[id] ?? DEFAULT_ACTIVITY;
+}
+
+const DEFAULT_CARD_PROFILE: TalentCardProfile = {
+  degree: "",
+  advantage: "",
+  tags: [],
+  currentPeriod: "",
+  previousPeriod: "",
+  previousCompany: "",
+  previousRole: "",
+  educationPeriod: "",
+};
+function cardProfileFor(id: string) {
+  return talentCardProfiles[id] ?? DEFAULT_CARD_PROFILE;
+}
+
 export const talents: Talent[] = [
   {
     id: "zhang-wei",
@@ -1339,6 +1421,9 @@ export function TalentPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
   const [activeView, setActiveView] = useState(false);
+  const [backendTalents, setBackendTalents] = useState<Talent[] | null>(null);
+  const [backendLoading, setBackendLoading] = useState(false);
+  const [backendError, setBackendError] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1360,11 +1445,38 @@ export function TalentPage() {
     if (nextFilters.length) setSelectedFilters(nextFilters);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    setBackendLoading(true);
+    fetch("/api/reloop/candidates")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
+      .then((data: any) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+        setBackendTalents(
+          rows.map((row: any) => rowToTalent(row)).filter((t: Talent) => t.name && t.name !== "未知候选人"),
+        );
+        setBackendError(null);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setBackendTalents(null);
+        setBackendError(err instanceof Error ? err.message : "加载失败");
+      })
+      .finally(() => {
+        if (!cancelled) setBackendLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const source = backendTalents === null ? talents : backendTalents;
   const sortedTalents = useMemo(() => {
     const selectedCities = selectedFilters.filter((item) => ["北京", "上海", "杭州", "深圳"].includes(item));
     const selectedIndustries = selectedFilters.filter((item) => ["人工智能", "互联网", "企业服务", "自动驾驶"].includes(item));
-    const filtered = talents.filter((talent) => {
-      const detail = talentActivityDetails[talent.id];
+    const filtered = source.filter((talent) => {
+      const detail = activityDetailFor(talent.id);
       const matchesSearch = [talent.name, talent.company, talent.role, talent.matchRole, detail.latestSignal]
         .join(" ")
         .toLowerCase()
@@ -1381,9 +1493,9 @@ export function TalentPage() {
     });
     return [...filtered].sort((a, b) => {
       if (sort === "score" || sort === "priority") return b.score - a.score;
-      return talentActivityDetails[a.id].activeRank - talentActivityDetails[b.id].activeRank;
+      return activityDetailFor(a.id).activeRank - activityDetailFor(b.id).activeRank;
     });
-  }, [search, selectedFilters, sort]);
+  }, [search, selectedFilters, sort, source]);
 
   const toggleFilter = (value: string) =>
     setSelectedFilters((current) =>
@@ -1439,7 +1551,7 @@ export function TalentPage() {
           <div className="talent-toolbar">
             <div>
               <strong>{activeView ? "近期活跃" : "全部人才"}</strong>
-              <span>2,846</span>
+              <span>{source.length}</span>
               <small><Sparkles size={12} />AI 发现 36 位优先人才</small>
             </div>
             <div className="talent-toolbar-actions">
@@ -1465,8 +1577,8 @@ export function TalentPage() {
 
           <div className="talent-profile-list">
             {sortedTalents.map((talent) => {
-              const profile = talentCardProfiles[talent.id];
-              const activity = talentActivityDetails[talent.id];
+              const profile = cardProfileFor(talent.id);
+              const activity = activityDetailFor(talent.id);
               const experienceYears = talent.experience.match(/^\d+\s*年/)?.[0] ?? talent.experience.split("·")[0].trim();
               return (
                 <article className="talent-profile-card" key={talent.id} onDoubleClick={() => router.push(`/talent/${talent.id}`)}>
@@ -1523,7 +1635,7 @@ export function TalentPage() {
             {sortedTalents.length === 0 && <div className="empty-table"><Search size={22} /><strong>没有匹配的人才</strong><span>试试调整关键词或筛选条件</span></div>}
           </div>
           <div className="table-footer">
-            <span>显示 1–{sortedTalents.length}，共 2,846 位人才</span>
+            <span>显示 1–{sortedTalents.length}，共 {source.length} 位人才</span>
             <div><button disabled><ChevronRight className="rotate-180" size={15} /></button><button className="active">1</button><button>2</button><button>3</button><span>…</span><button>48</button><button><ChevronRight size={15} /></button></div>
           </div>
         </section>
@@ -2171,6 +2283,42 @@ export function SourcesPage() {
   const [syncing, setSyncing] = useState(false);
   const [showIssues, setShowIssues] = useState(false);
   const [reconnected, setReconnected] = useState(false);
+  const [importDraft, setImportDraft] = useState("");
+  const [importTitle, setImportTitle] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
+  const [importError, setImportError] = useState(false);
+
+  const submitImport = async () => {
+    if (importDraft.trim().length < 10) {
+      setImportError(true);
+      setImportMessage("内容太短（至少 10 字）");
+      return;
+    }
+    setImporting(true);
+    setImportError(false);
+    setImportMessage("");
+    try {
+      const response = await fetch("/api/reloop/ingest-v2/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: importDraft, title: importTitle || "前端录入", source_url: "", dry_run: false }),
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.ok === false) throw new Error(payload.detail || "录入失败");
+      setImportDraft("");
+      setImportMessage(
+        payload.candidate?.name
+          ? payload.candidate.name + " 已进入云端投递队列，数秒内写入精品库（待复核）"
+          : "资料已进入云端投递队列（待复核）",
+      );
+    } catch (error) {
+      setImportError(true);
+      setImportMessage(error instanceof Error ? error.message : "录入失败");
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const runSync = () => {
     setSyncing(true);
@@ -2202,6 +2350,30 @@ export function SourcesPage() {
           <button onClick={() => { setReconnected(true); setShowIssues(false); }}><RefreshCw size={13} />重新连接</button>
         </section>
       )}
+
+      <section className="workspace-panel connection-list-panel" style={{ marginBottom: 16 }}>
+        <div className="workspace-panel-title"><span><FileText size={14} />录入人才资料</span></div>
+        <p className="connection-help-copy">粘贴简历或人才主页文本，系统解析后经云端投递队列写入精品人才库（待复核）。</p>
+        <textarea
+          value={importDraft}
+          onChange={(e) => setImportDraft(e.target.value)}
+          placeholder="粘贴简历文本 / 人才主页内容…"
+          rows={6}
+          style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: "1px solid rgba(15,23,42,0.12)", font: "inherit", resize: "vertical", lineHeight: 1.6 }}
+        />
+        <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <input
+            value={importTitle}
+            onChange={(e) => setImportTitle(e.target.value)}
+            placeholder="标题（可选）"
+            style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid rgba(15,23,42,0.12)", font: "inherit", minWidth: 180 }}
+          />
+          <button className="primary-button" onClick={submitImport} disabled={importing}>{importing ? "录入中…" : "录入并投递"}</button>
+          {importMessage && (
+            <span style={{ color: importError ? "#dc2626" : "#16a34a", fontSize: 13 }}>{importMessage}</span>
+          )}
+        </div>
+      </section>
 
       <div className="connection-simple-grid">
         <section className="workspace-panel connection-list-panel">

@@ -6,6 +6,9 @@ interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
   DEEPSEEK_API_KEY?: string;
+  // Local-dev bridge to the self-hosted reloop FastAPI backend.
+  // Defaults to http://127.0.0.1:8765 when unset. Override for a deployed backend.
+  RELOOP_BACKEND_URL?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -36,6 +39,14 @@ const worker = {
 
     if (url.pathname === "/api/ai/jd") {
       return handleDeepSeekJDAnalysis(request, env);
+    }
+
+    // Local-dev bridge: forward /api/reloop/* to the self-hosted reloop FastAPI
+    // backend (default http://127.0.0.1:8765) so the frontend can read/write the
+    // talent library without a separate proxy. Set RELOOP_BACKEND_URL to point at
+    // a deployed backend in production.
+    if (url.pathname.startsWith("/api/reloop")) {
+      return handleBackendProxy(request, env);
     }
 
     if (url.pathname === "/_vinext/image") {
@@ -114,6 +125,35 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json; charset=utf-8" },
   });
+}
+
+// Forwards /api/reloop/<path> to <RELOOP_BACKEND_URL>/api/<path> (default
+// http://127.0.0.1:8765). This is the local-merge wiring between the vinext
+// frontend and the reloop FastAPI backend; it is a no-op unless the path prefix
+// matches, so production Cloudflare deploy is unaffected when the env var is unset.
+async function handleBackendProxy(request: Request, env: Env): Promise<Response> {
+  const base = env.RELOOP_BACKEND_URL || "http://127.0.0.1:8765";
+  const url = new URL(request.url);
+  const suffix = url.pathname.slice("/api/reloop".length) || "/";
+  const target = new URL(base);
+  target.pathname = "/api" + suffix;
+  target.search = url.search;
+
+  const method = request.method.toUpperCase();
+  const init: RequestInit = {
+    method,
+    headers: request.headers,
+    redirect: "manual",
+  };
+  if (method !== "GET" && method !== "HEAD") {
+    init.body = request.body;
+  }
+
+  try {
+    return await fetch(target.toString(), init);
+  } catch {
+    return json({ ok: false, detail: "reloop 后端不可达，请确认 backend 已在 8765 启动" }, 502);
+  }
 }
 
 async function handleDeepSeekAssistant(request: Request, env: Env): Promise<Response> {
