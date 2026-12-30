@@ -41,3 +41,6 @@ next-env.d.ts
 /.wrangler/
 /outputs/
 /work/
+
+# 本地合并：reloop 后端（来自 ttc-ai-recruiting-workflow-reloop，独立 git 历史）
+backend/
